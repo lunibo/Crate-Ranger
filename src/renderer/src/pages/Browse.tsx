@@ -7,7 +7,7 @@ import { capitalize, fmtNumber } from '../lib/format'
 import { downloadTracks } from '../lib/stores'
 import { usePlayer } from '../player/player'
 import { Chip, DownloadMenu, Empty, ErrorBox, LoadMore, Spinner } from '../components/Common'
-import { IconPlay } from '../components/Icons'
+import { IconPlay, IconSearch } from '../components/Icons'
 import { TrackTable } from '../components/TrackTable'
 
 const SORTS = [
@@ -20,12 +20,33 @@ const TYPES = ['Single', 'EP', 'Album', 'Compilation'] as const
 type Tab = 'genres' | 'moods' | 'usages' | 'instruments' | 'type' | 'bpm'
 const TABS: Tab[] = ['genres', 'moods', 'usages', 'instruments', 'type', 'bpm']
 
+const SEARCHABLE: Tab[] = ['genres', 'moods', 'usages', 'instruments']
+
 const list = (p: URLSearchParams, k: string): string[] => p.getAll(k).filter(Boolean)
+/** Für die Optionssuche: Kleinschreibung, ohne Akzente/Bindestriche */
+const norm = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]+/g, ' ').toLowerCase()
+
+type Option = { value: string; label: string; count: number }
+/** Treffer filtern; exakt vor Wortanfang vor Treffern mitten im Wort, sonst Reihenfolge (nach Anzahl) behalten */
+function matchOptions(options: Option[], query: string): Option[] {
+  const q = norm(query.trim())
+  if (!q) return options
+  const rank = (o: Option): number => {
+    const l = norm(o.label)
+    return l === q ? 0 : l.startsWith(q) ? 1 : l.includes(` ${q}`) ? 2 : l.includes(q) ? 3 : -1
+  }
+  return options.map((o) => [o, rank(o)] as const).filter(([, r]) => r >= 0).sort((a, b) => a[1] - b[1]).map(([o]) => o)
+}
 
 export function Browse() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState<Tab | null>(null)
+  const [tab, setTabState] = useState<Tab | null>(null)
+  const [optQuery, setOptQuery] = useState('')
+  const setTab = (next: Tab | null): void => {
+    setTabState(next)
+    setOptQuery('')
+  }
   const filter: CatalogFilter = useMemo(
     () => ({
       sort: params.get('sort') ?? '-ReleaseDate',
@@ -77,7 +98,16 @@ export function Browse() {
     ...filter.instruments!.map((v) => ({ key: 'instruments', value: v, label: capitalize(v) })),
     ...filter.release_types!.map((v) => ({ key: 'release_types', value: v, label: t(`releaseType.${v}`, { defaultValue: v }) }))
   ]
-  const tagsOf = (cat: string) => (tagDist.data ?? []).filter((t) => t.Category === cat).sort((a, b) => b.TrackCount - a.TrackCount)
+  const options: Option[] =
+    tab === 'genres'
+      ? (genreDist.data ?? []).map((g) => ({ value: g.ID, label: g.Title, count: g.TrackCount }))
+      : tab === 'moods' || tab === 'usages' || tab === 'instruments'
+        ? (tagDist.data ?? []).filter((x) => x.Category === tab).sort((a, b) => b.TrackCount - a.TrackCount)
+          .map((x) => ({ value: x.Tag, label: capitalize(x.Tag), count: x.TrackCount }))
+        : []
+  const shown = matchOptions(options, optQuery)
+  const optKey = tab === 'genres' || tab === 'moods' || tab === 'usages' || tab === 'instruments' ? tab : null
+  const selected = optKey ? (filter[optKey] as string[]) : []
 
   return (
     <div className="page">
@@ -96,26 +126,45 @@ export function Browse() {
       </div>
       {tab && (
         <div className="filter-panel">
-          {tab === 'genres' && (genreDist.data ?? []).map((g) => (
-            <Chip key={g.ID} active={filter.genres!.includes(g.ID)} onClick={() => toggle('genres', g.ID)}>
-              {g.Title} <span className="count">{g.TrackCount}</span>
-            </Chip>
-          ))}
-          {(tab === 'moods' || tab === 'usages' || tab === 'instruments') && tagsOf(tab).map((tag) => (
-            <Chip key={tag.Tag} active={(filter[tab] as string[]).includes(tag.Tag)} onClick={() => toggle(tab, tag.Tag)}>
-              {capitalize(tag.Tag)} <span className="count">{tag.TrackCount}</span>
-            </Chip>
-          ))}
-          {tab === 'type' && TYPES.map((type) => (
-            <Chip key={type} active={filter.release_types!.includes(type)} onClick={() => toggle('release_types', type)}>{t(`releaseType.${type}`)}</Chip>
-          ))}
-          {tab === 'bpm' && (
-            <div className="bpm-filter">
-              <label>{t('browse.bpmFrom')} <input type="number" min={40} max={250} defaultValue={filter.bpm_min} onBlur={(e) => setOne('bpm_min', e.target.value)} /></label>
-              <label>{t('browse.bpmTo')} <input type="number" min={40} max={250} defaultValue={filter.bpm_max} onBlur={(e) => setOne('bpm_max', e.target.value)} /></label>
-              <span className="muted">BPM</span>
-            </div>
+          {SEARCHABLE.includes(tab) && (
+            <label className="filter-search" key={tab}>
+              <IconSearch size={15} />
+              <input
+                autoFocus
+                value={optQuery}
+                placeholder={t(`browse.searchOptions.${tab as 'genres'}`)}
+                onChange={(e) => setOptQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && optKey && shown[0] && optQuery.trim()) {
+                    toggle(optKey, shown[0].value)
+                    setOptQuery('')
+                  } else if (e.key === 'Escape') {
+                    if (optQuery) setOptQuery('')
+                    else setTab(null)
+                  }
+                }}
+              />
+              {optQuery && <span className="muted">{t('browse.optionMatches', { count: shown.length })}</span>}
+            </label>
           )}
+          <div className="filter-options">
+            {optKey && shown.map((o) => (
+              <Chip key={o.value} active={selected.includes(o.value)} onClick={() => toggle(optKey, o.value)}>
+                {o.label} <span className="count">{o.count}</span>
+              </Chip>
+            ))}
+            {optKey && optQuery.trim() !== '' && shown.length === 0 && <span className="muted">{t('browse.noOptions', { query: optQuery.trim() })}</span>}
+            {tab === 'type' && TYPES.map((type) => (
+              <Chip key={type} active={filter.release_types!.includes(type)} onClick={() => toggle('release_types', type)}>{t(`releaseType.${type}`)}</Chip>
+            ))}
+            {tab === 'bpm' && (
+              <div className="bpm-filter">
+                <label>{t('browse.bpmFrom')} <input type="number" min={40} max={250} defaultValue={filter.bpm_min} onBlur={(e) => setOne('bpm_min', e.target.value)} /></label>
+                <label>{t('browse.bpmTo')} <input type="number" min={40} max={250} defaultValue={filter.bpm_max} onBlur={(e) => setOne('bpm_max', e.target.value)} /></label>
+                <span className="muted">BPM</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
       {active.length > 0 && (

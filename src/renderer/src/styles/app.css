@@ -237,7 +237,12 @@ code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; backg
 /* ---------- Filter ---------- */
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .filter-bar .select { margin-left: auto; }
-.filter-panel { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; max-height: 240px; overflow-y: auto; }
+.filter-panel { padding: 14px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; }
+.filter-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 240px; overflow-y: auto; }
+.filter-search { display: flex; align-items: center; gap: 8px; max-width: 420px; margin-bottom: 12px; padding: 0 12px; height: 34px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--text-3); }
+.filter-search:focus-within { border-color: #3a4760; }
+.filter-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 13px; }
+.filter-search .muted { font-size: 12px; white-space: nowrap; }
 .active-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; align-items: center; }
 .bpm-filter { display: flex; gap: 12px; align-items: center; }
 .bpm-filter input { width: 80px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; margin-left: 6px; }

@@ -328,7 +328,16 @@
     "bpmFrom": "von",
     "bpmTo": "bis",
     "clearFilters": "Alle Filter löschen",
-    "noTracks": "Keine Tracks für diese Filter."
+    "noTracks": "Keine Tracks für diese Filter.",
+    "searchOptions": {
+      "genres": "Genres durchsuchen…",
+      "moods": "Stimmungen durchsuchen…",
+      "usages": "Themen durchsuchen…",
+      "instruments": "Instrumente durchsuchen…"
+    },
+    "optionMatches_one": "{{count}} Treffer",
+    "optionMatches_other": "{{count}} Treffer",
+    "noOptions": "Nichts gefunden für „{{query}}“"
   },
   "explore": {
     "tabs": {

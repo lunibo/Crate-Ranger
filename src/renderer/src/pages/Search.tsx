@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CoverPlayButton } from '../components/CoverPlayButton'
 import { PreReleaseBadge } from '../components/PreReleaseBadge'
+import { genreHref } from '../components/GenreLink'
 import { isPreRelease } from '@shared/release'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -27,7 +28,7 @@ function entityLink(e: NameEntity, kind: string): string {
     case 'artist': return `/artist/${e.URI}`
     case 'release': return `/release/${e.ID}`
     case 'playlist': return `/playlist/${e.ID}`
-    case 'genre': return `/browse?genres=${e.ID}&title=${encodeURIComponent(e.Name)}`
+    case 'genre': return genreHref(e.ID, e.Name)
     case 'mood': return `/browse?moods=${encodeURIComponent(e.Name)}&title=${encodeURIComponent(e.Name)}`
     case 'theme': return `/browse?usages=${encodeURIComponent(e.Name)}&title=${encodeURIComponent(e.Name)}`
     default: return '/'

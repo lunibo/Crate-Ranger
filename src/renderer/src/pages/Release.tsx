@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { PreReleaseBadge } from '../components/PreReleaseBadge'
+import { genreHref } from '../components/GenreLink'
 import { isPreRelease } from '@shared/release'
 import { useTranslation } from 'react-i18next'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -67,7 +68,7 @@ export function ReleasePage() {
           </div>
           <div className="hero-tags">
             {r.CatalogID && <span className="tag">{r.CatalogID}</span>}
-            {r.Genres?.map((g) => <Link key={g.ID} className="tag" to={`/browse?genres=${g.ID}&title=${encodeURIComponent(g.Title)}`}>{g.Title}</Link>)}
+            {r.Genres?.map((g) => <Link key={g.ID} className="tag" to={genreHref(g.ID, g.Title)}>{g.Title}</Link>)}
             {r.UPC && <span className="tag muted">UPC {r.UPC}</span>}
           </div>
         </div>

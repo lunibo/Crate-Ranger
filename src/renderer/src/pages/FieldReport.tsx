@@ -12,6 +12,7 @@ import { Chip, Cover, Empty, ErrorBox, Spinner } from '../components/Common'
 import { CoverPlayButton } from '../components/CoverPlayButton'
 import { IconPlay } from '../components/Icons'
 import { FieldReportStory } from '../components/FieldReportStory'
+import { GenreLink } from '../components/GenreLink'
 
 /** Farbe folgt dem Label (feste Zuordnung, validiert gegen den dunklen Kartengrund). */
 export const BRAND_COLORS: Record<string, string> = { Uncaged: '#3987e5', Instinct: '#d95926', Silk: '#199e70', other: '#5b6578' }
@@ -192,7 +193,7 @@ function FieldReportBody({ w, f }: { w: FieldReport; f: ReportFormat }) {
       {/* Geschmack */}
       <div className="report-grid two">
         <ChartCard title={t('report.genres')} subtitle={t('report.byListeningTime')}>
-          <RankedBars rows={w.genres.map((g) => ({ key: g.name, name: g.name, value: g.minutes, note: f.percent(g.share) }))} format={f.minutes} />
+          <RankedBars rows={w.genres.map((g) => ({ key: g.name, name: <GenreLink name={g.name} />, value: g.minutes, note: f.percent(g.share) }))} format={f.minutes} />
         </ChartCard>
         <ChartCard title={t('report.moods')} subtitle={t('report.byListeningTime')}>
           {w.moods.length ? (

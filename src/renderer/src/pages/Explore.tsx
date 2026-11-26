@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { fileCover, genres, releaseCover, tagsByCategory } from '../lib/api'
 import { capitalize, fmtNumber } from '../lib/format'
 import { Chip, ErrorBox, Spinner } from '../components/Common'
+import { genreHref } from '../components/GenreLink'
 
 type Tab = 'genres' | 'moods' | 'usages' | 'instruments'
 const TABS: Tab[] = ['genres', 'moods', 'usages', 'instruments']
@@ -32,7 +33,7 @@ export function Explore() {
             title: g.Title,
             count: g.TrackCount,
             image: g.PreferredImageFileID ? fileCover(g.PreferredImageFileID, 300) : g.TopReleases?.[0] ? releaseCover(g.TopReleases[0].ID, 300, g.TopReleases[0].CoverFileID) : undefined,
-            to: `/browse?genres=${g.ID}&title=${encodeURIComponent(g.Title)}`
+            to: genreHref(g.ID, g.Title)
           }))
       }
       return (await tagsByCategory(tab)).map((tag) => ({

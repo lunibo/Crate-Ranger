@@ -211,7 +211,7 @@ code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; backg
 .title-text { min-width: 0; }
 .title-text .t { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-text .sub { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.td.rel a:hover, .artists a:hover { color: var(--text); }
+.td.rel a:hover, .td.genre a:hover, .artists a:hover { color: var(--text); }
 .td.genre { font-size: 13px; }
 .td.bpm, .td.dur { font-variant-numeric: tabular-nums; font-size: 13px; }
 .td.icons { display: flex; align-items: center; gap: 4px; overflow: visible; }

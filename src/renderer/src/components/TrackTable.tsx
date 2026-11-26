@@ -9,6 +9,7 @@ import { downloadTracks, queuedTrackIds, trackStatus, useAuth, useDownloads, use
 import { usePlayer } from '../player/player'
 import { Cover } from './Common'
 import { ArtistLinks, TrackLink } from './ArtistLinks'
+import { GenreLinks } from './GenreLink'
 import { IconAlert, IconCheck, IconDownload, IconHeart, IconMore, IconPause, IconPlay, IconShield } from './Icons'
 import { TrackMenu, type MenuPos } from './TrackMenu'
 
@@ -84,7 +85,7 @@ const Row = memo(function Row({
           <Link to={`/release/${track.releaseId}`} onClick={(e) => e.stopPropagation()}>{track.releaseTitle}</Link>
         </div>
       )}
-      <div className="td genre">{track.genres.slice(0, 2).join(', ')}</div>
+      <div className="td genre"><GenreLinks names={track.genres.slice(0, 2)} /></div>
       <div className="td bpm">{track.bpm || ''}</div>
       <div className="td icons">
         <span className={`cs ${track.creatorSafe ? 'ok' : 'no'}`} title={track.creatorSafe ? t('track.copyrightSafe') : t('track.licenseRequired')}>

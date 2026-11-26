@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { PreReleaseBadge } from '../components/PreReleaseBadge'
+import { genreHref } from '../components/GenreLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -70,7 +71,7 @@ export function TrackPage() {
             <span>· {fmtDuration(track.duration)}</span>
           </div>
           <div className="hero-tags">
-            {genres.map((g) => <Link key={g.ID} className="tag" to={`/browse?genres=${g.ID}&title=${encodeURIComponent(g.Title)}`}>{g.Title}</Link>)}
+            {genres.map((g) => <Link key={g.ID} className="tag" to={genreHref(g.ID, g.Title)}>{g.Title}</Link>)}
             {track.bpm > 0 && <Link className="tag" to={`/browse?bpm_min=${track.bpm}&bpm_max=${track.bpm}&title=${track.bpm}%20BPM`}>{track.bpm} BPM</Link>}
             {categorized.key && <span className="tag">{categorized.key}</span>}
             {row.BrandTitle && <span className="tag">{row.BrandTitle}</span>}

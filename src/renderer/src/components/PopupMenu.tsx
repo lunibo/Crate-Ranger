@@ -8,19 +8,22 @@ export type MenuPos = { x: number; y: number }
  * sonst als Ausklapp-Menü unter dem auslösenden Button (`row-menu`).
  * Schließt bei Klick daneben, Escape, Scrollen, Größenänderung und Fokusverlust.
  * `relayout`: Werte, bei deren Änderung neu ausgemessen wird (z.B. wenn der Inhalt wechselt).
+ * Untermenüs, die per Portal außerhalb gerendert werden, tragen `data-menu-ext` und zählen als „innen“.
  */
 export function PopupMenu({ at, onClose, relayout = [], children }: { at?: MenuPos; onClose: () => void; relayout?: unknown[]; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState(at)
   useEffect(() => {
+    const inside = (target: EventTarget | null): boolean =>
+      !!ref.current?.contains(target as Node) || !!(target instanceof Element && target.closest('[data-menu-ext]'))
     const close = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if (!inside(e.target)) onClose()
     }
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
     }
     const onScroll = (e: Event): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if (!inside(e.target)) onClose()
     }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)

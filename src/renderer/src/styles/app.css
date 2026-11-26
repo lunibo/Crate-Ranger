@@ -657,3 +657,5 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
 .menu-danger { color: var(--danger); }
 .search-input { flex: 0 1 360px; }
 .card.ctx { background: var(--bg-elev-2); }
+.submenu { min-width: 260px; max-width: 320px; }
+.menu-sub.open { background: var(--bg-hover); }

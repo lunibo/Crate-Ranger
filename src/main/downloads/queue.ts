@@ -101,6 +101,18 @@ export class DownloadQueue {
     this.changed()
   }
 
+  /**
+   * Fortschritt nur anzeigen, nicht speichern: kommt alle 200 ms und wird nach einem Neustart
+   * ohnehin auf 0 gesetzt – sonst würde queue.json während Downloads jede Sekunde neu geschrieben.
+   */
+  private updateProgress(id: string, loaded: number, total: number): void {
+    const j = this.jobs.find((x) => x.id === id)
+    if (!j) return
+    j.loaded = loaded
+    j.total = total
+    this.notifier.schedule()
+  }
+
   enqueue(tracks: EnqueueTrack[], format: DownloadFormat, force = false): number {
     let added = 0
     for (const t of tracks) {
@@ -209,7 +221,7 @@ export class DownloadQueue {
       const result = await this.opts.worker(job, {
         signal: ctrl.signal,
         setStatus: (status) => this.update(job.id, { status }),
-        progress: (loaded, total) => this.update(job.id, { loaded, total })
+        progress: (loaded, total) => this.updateProgress(job.id, loaded, total)
       })
       this.update(job.id, { status: result.status, path: result.path, finishedAt: Date.now() })
     } catch (e) {

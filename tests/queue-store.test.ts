@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { classifyError, DownloadQueue, type Worker } from '../src/main/downloads/queue'
@@ -48,6 +48,36 @@ describe('DownloadQueue', () => {
     expect(q.enqueue([track(1)], 'FLAC')).toBe(0) // Duplikat
     await waitFor(() => q.state().jobs.every((j) => j.status === 'done'))
     expect(maxActive).toBe(2)
+  })
+
+  it('reports progress without rewriting the state file', async () => {
+    const file = join(tmp(), 'q.json')
+    let startProgress!: () => void
+    let finish!: () => void
+    const worker: Worker = async (_job, ctx) => {
+      ctx.setStatus('downloading')
+      await new Promise<void>((r) => (startProgress = r))
+      for (let i = 1; i <= 12; i++) {
+        ctx.progress(i * 100, 1200)
+        await sleep(100)
+      }
+      await new Promise<void>((r) => (finish = r))
+      return { status: 'done', path: '/x/t1' }
+    }
+    const q = new DownloadQueue({ stateFile: file, worker, concurrency: () => 1 })
+    const seen: number[] = []
+    q.onChange((s) => seen.push(s.jobs[0]?.loaded ?? 0))
+    q.enqueue([track(1)], 'FLAC')
+    await waitFor(() => q.state().jobs[0].status === 'downloading' && !!startProgress)
+    await sleep(1100) // Statuswechsel ist gespeichert
+    const before = statSync(file).mtimeMs
+    startProgress()
+    await waitFor(() => q.state().jobs[0].loaded === 1200 && !!finish, 3000)
+    await sleep(1100) // länger als die Speicher-Verzögerung
+    expect(statSync(file).mtimeMs).toBe(before) // Fortschritt schreibt queue.json nicht neu …
+    expect(seen).toContain(1200) // … wird aber gemeldet
+    finish()
+    await waitFor(() => q.state().jobs[0].status === 'done')
   })
 
   it('pauses on monthly limit and keeps the job queued', async () => {

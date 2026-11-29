@@ -16,3 +16,8 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # @types/node folgt der Node-Version, die Electron mitbringt (Electron 45 = Node 24).
+      # Major-Sprünge erst zusammen mit einem Electron-Upgrade von Hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']

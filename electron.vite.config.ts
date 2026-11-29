@@ -14,6 +14,8 @@ export default defineConfig({
   renderer: {
     root: 'src/renderer',
     resolve: { alias: { '@shared': resolve('src/shared'), '@': resolve('src/renderer/src') } },
+    // electron-vite minifiziert den Renderer nicht von selbst – kleiner = schneller geparst beim Start
+    build: { minify: true },
     plugins: [react()]
   }
 })

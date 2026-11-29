@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { releaseCover } from '../lib/api'
 import { fmtDateTime, fmtDuration } from '../lib/format'
 import { downloadTracks, trackStatus, useLibrary } from '../lib/stores'
@@ -30,6 +31,22 @@ function Slider({ value, max, onChange, className }: { value: number; max: numbe
   )
 }
 
+/**
+ * Laufzeit und Fortschrittsbalken – als einzige Komponente an `time` gebunden, das sich beim Abspielen
+ * mehrmals pro Sekunde ändert. So zeichnet React dabei nicht die ganze Player-Leiste neu.
+ */
+function Progress() {
+  const time = usePlayer((s) => s.time)
+  const duration = usePlayer((s) => s.duration)
+  return (
+    <div className="pb-progress">
+      <span className="time">{fmtDuration(time)}</span>
+      <Slider value={time} max={duration} onChange={usePlayer.getState().seek} />
+      <span className="time">{fmtDuration(duration)}</span>
+    </div>
+  )
+}
+
 interface Drag {
   /** Position in order des gezogenen Tracks */
   from: number
@@ -41,13 +58,14 @@ interface Drag {
 
 function QueuePanel() {
   const { t } = useTranslation()
-  const p = usePlayer()
+  const { queue, order, pos } = usePlayer(useShallow((s) => ({ queue: s.queue, order: s.order, pos: s.pos })))
+  const p = usePlayer.getState() // nur Aktionen
   const panel = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const suppressClick = useRef(false)
   const pointerY = useRef(0)
-  const upcoming = p.order.length - p.pos - 1
+  const upcoming = order.length - pos - 1
 
   const update = (d: Drag | null): void => {
     dragRef.current = d
@@ -133,7 +151,7 @@ function QueuePanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [!!drag])
 
-  const rest = p.order.slice(p.pos)
+  const rest = order.slice(pos)
   return (
     <div className={`queue-panel ${drag?.active ? 'dragging' : ''}`} ref={panel}>
       <div className="queue-head">
@@ -143,12 +161,12 @@ function QueuePanel() {
         )}
       </div>
       {rest.map((qi, i) => {
-        const at = p.pos + i
-        const qt = p.queue[qi]
+        const at = pos + i
+        const qt = queue[qi]
         // Trennzeile vor den kommenden Tracks, die „Endlos hören“ angehängt hat
-        const autoplayStart = qt.autoplay && i > 0 && (i === 1 || !p.queue[rest[i - 1]].autoplay)
+        const autoplayStart = qt.autoplay && i > 0 && (i === 1 || !queue[rest[i - 1]].autoplay)
         const dropBefore = drag?.active && drag.over === at && at !== drag.from && at !== drag.from + 1
-        const dropAfter = drag?.active && i === rest.length - 1 && drag.over === p.order.length && at !== drag.from
+        const dropAfter = drag?.active && i === rest.length - 1 && drag.over === order.length && at !== drag.from
         return (
           <Fragment key={`${qi}-${at}`}>
             {i === 1 && !qt.autoplay && <div className="queue-sub">{t('playQueue.upNext')}</div>}
@@ -200,13 +218,21 @@ function QueuePanel() {
 
 export function PlayerBar() {
   const { t } = useTranslation()
-  const p = usePlayer()
-  const snap = useLibrary((s) => s.snap)
+  // Bewusst ohne time/duration (siehe Progress) – sonst bei jedem Fortschritts-Tick neu zeichnen
+  const p = {
+    ...usePlayer.getState(), // Aktionen
+    ...usePlayer(
+      useShallow((s) => ({
+        current: s.current, playing: s.playing, loading: s.loading, shuffle: s.shuffle, repeat: s.repeat,
+        source: s.source, muted: s.muted, volume: s.volume
+      }))
+    )
+  }
+  const status = useLibrary((s) => (p.current ? trackStatus(s.snap, p.current.trackId) : 'none'))
   const [showQueue, setShowQueue] = useState(false)
   const [menu, setMenu] = useState<MenuPos | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const cur = p.current
-  const status = cur ? trackStatus(snap, cur.trackId) : 'none'
   return (
     <footer className="playerbar">
       <div
@@ -255,11 +281,7 @@ export function PlayerBar() {
             {p.repeat === 'one' && <span className="repeat-one">1</span>}
           </button>
         </div>
-        <div className="pb-progress">
-          <span className="time">{fmtDuration(p.time)}</span>
-          <Slider value={p.time} max={p.duration} onChange={p.seek} />
-          <span className="time">{fmtDuration(p.duration)}</span>
-        </div>
+        <Progress />
       </div>
       <div className="pb-right">
         {p.source && <span className={`src-badge ${p.source}`}>{p.source === 'local' ? t('player.sourceLocal') : t('player.sourceStream')}</span>}

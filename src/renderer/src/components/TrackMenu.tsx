@@ -216,7 +216,8 @@ function PlaylistSubmenu({ track, anchor, onEnter, onLock, onDone }: {
 export function TrackMenu({ track, at, onClose }: { track: TrackLite; at?: MenuPos; onClose: () => void }) {
   const { t } = useTranslation()
   const nav = useNavigate()
-  const player = usePlayer()
+  // Nur Aktionen – kein Abo auf den Player-Zustand (der ändert sich beim Abspielen mehrmals pro Sekunde)
+  const player = usePlayer.getState()
   const snap = useLibrary((s) => s.snap)
   const loggedIn = useAuth((s) => !!s.state?.loggedIn)
   const local = localFile(snap, track.trackId)

@@ -158,8 +158,14 @@ interface LibraryStore {
 export const useLibrary = create<LibraryStore>((set) => ({
   snap: { tracks: {}, releases: {} },
   async init() {
-    set({ snap: await window.ss.library.snapshot() })
-    window.ss.library.onUpdate((snap) => set({ snap }))
+    // Erst abonnieren, dann abfragen: die Dateiprüfung beim Start kann schon währenddessen eine Änderung melden
+    let updated = false
+    window.ss.library.onUpdate((snap) => {
+      updated = true
+      set({ snap })
+    })
+    const snap = await window.ss.library.snapshot()
+    if (!updated) set({ snap })
   }
 }))
 

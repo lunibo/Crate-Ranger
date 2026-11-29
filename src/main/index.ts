@@ -226,7 +226,10 @@ app.whenReady().then(() => {
     if (getSettings().statsEnabled && ev && typeof ev === 'object') stats.event(ev.type, ev.ref)
   })
   // ---------- Cache ----------
-  ipcMain.handle('cache:info', async () => ({ coverBytes: covers.size, coverCount: covers.count, httpBytes: await ses.getCacheSize() }))
+  ipcMain.handle('cache:info', async () => {
+    await covers.ready
+    return { coverBytes: covers.size, coverCount: covers.count, httpBytes: await ses.getCacheSize() }
+  })
   ipcMain.handle('cache:clear', async () => {
     await covers.clear()
     await ses.clearCache()
@@ -251,8 +254,8 @@ app.whenReady().then(() => {
 
   // ---------- Bibliothek ----------
   ipcMain.handle('library:snapshot', () => library.snapshot())
-  ipcMain.handle('library:verify', () => {
-    const r = library.verify()
+  ipcMain.handle('library:verify', async () => {
+    const r = await library.verify()
     return { scanned: r.checked, added: 0, missing: r.missing }
   })
   ipcMain.handle('library:scan', () => scanFolder(getSettings().downloadRoot, library))
@@ -330,7 +333,8 @@ app.whenReady().then(() => {
   })
 
   mainWindow = createWindow()
-  library.verify()
+  // Fehlende Dateien erst prüfen, wenn das Fenster steht – der Start soll nicht auf die Platte warten
+  mainWindow.once('ready-to-show', () => void library.verify())
 
   app.on('second-instance', () => {
     if (mainWindow) {

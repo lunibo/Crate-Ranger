@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, statSync } from 'node:fs'
-import { readFile, rm, unlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { API_BASE } from '../api/client'
 
@@ -52,6 +51,8 @@ export class CoverCache {
   private entries = new Map<string, Entry>()
   private inflight = new Map<string, Promise<Entry | null>>()
   private total = 0
+  /** Erfüllt, sobald die vorhandenen Dateien eingelesen sind (asynchron – blockiert den App-Start nicht) */
+  readonly ready: Promise<void>
 
   constructor(
     private readonly dir: string,
@@ -59,18 +60,30 @@ export class CoverCache {
     private readonly maxBytes = COVER_CACHE_MAX_BYTES,
     private readonly now: () => number = Date.now
   ) {
-    mkdirSync(dir, { recursive: true })
-    for (const name of readdirSync(dir)) {
-      const m = /^([0-9a-f]{40})\.(\w+)$/.exec(name)
-      if (!m || !MIME[m[2]]) continue
-      try {
-        const st = statSync(join(dir, name))
-        // mtime = Abrufzeit, atime = letzte Nutzung (wird explizit gesetzt)
-        this.entries.set(m[1], { file: name, size: st.size, fetchedAt: st.mtimeMs, usedAt: Math.max(st.atimeMs, st.mtimeMs) })
-        this.total += st.size
-      } catch {
-        /* ignorieren */
-      }
+    this.ready = this.index()
+  }
+
+  private async index(): Promise<void> {
+    try {
+      await mkdir(this.dir, { recursive: true })
+      const names = await readdir(this.dir)
+      await Promise.all(
+        names.map(async (name) => {
+          const m = /^([0-9a-f]{40})\.(\w+)$/.exec(name)
+          if (!m || !MIME[m[2]] || this.entries.has(m[1])) return
+          try {
+            const st = await stat(join(this.dir, name))
+            if (this.entries.has(m[1])) return // inzwischen frisch geladen
+            // mtime = Abrufzeit, atime = letzte Nutzung (wird explizit gesetzt)
+            this.entries.set(m[1], { file: name, size: st.size, fetchedAt: st.mtimeMs, usedAt: Math.max(st.atimeMs, st.mtimeMs) })
+            this.total += st.size
+          } catch {
+            /* ignorieren */
+          }
+        })
+      )
+    } catch {
+      /* Ordner nicht lesbar → leer starten */
     }
   }
 
@@ -88,6 +101,7 @@ export class CoverCache {
 
   /** Bild liefern: aus dem Cache (bei Bedarf im Hintergrund erneuert) oder frisch geladen. */
   async get(apiPath: string): Promise<{ data: Buffer; mime: string } | null> {
+    await this.ready
     const key = CoverCache.key(apiPath)
     let entry: Entry | null | undefined = this.entries.get(key)
     if (entry) {
@@ -165,10 +179,11 @@ export class CoverCache {
   }
 
   async clear(): Promise<void> {
+    await this.ready
     this.entries.clear()
     this.total = 0
     await rm(this.dir, { recursive: true, force: true })
-    mkdirSync(this.dir, { recursive: true })
+    await mkdir(this.dir, { recursive: true })
   }
 }
 

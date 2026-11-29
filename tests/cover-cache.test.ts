@@ -47,6 +47,7 @@ describe('CoverCache', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher).toHaveBeenCalledWith('https://www.soundscout.com/api/release/a/cover?width=300')
     const restarted = new CoverCache(dir, fetcher)
+    await restarted.ready // Einlesen läuft asynchron
     expect(restarted.count).toBe(1)
     expect(restarted.size).toBe(100)
     expect((await restarted.get('/release/a/cover?width=300'))?.data.length).toBe(100)

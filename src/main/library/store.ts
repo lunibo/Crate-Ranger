@@ -1,4 +1,5 @@
-import { existsSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, unlinkSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import type { DownloadFormat, LibraryFile, LibraryRelease, LibrarySnapshot, LibraryTrack } from '@shared/types'
 import { releaseProgress } from '@shared/libraryProgress'
 import { debounced, readJson, writeJsonAtomic } from '../jsonFile'
@@ -126,30 +127,30 @@ export class LibraryStore {
     this.changed()
   }
 
-  /** Prüft alle bekannten Dateien auf Existenz und markiert fehlende. */
-  verify(): { checked: number; missing: number } {
-    let checked = 0
+  /**
+   * Prüft alle bekannten Dateien auf Existenz und markiert fehlende.
+   * Asynchron, damit der Hauptprozess dabei nicht blockiert (große Bibliothek, Netzlaufwerk, Virenscanner).
+   */
+  async verify(): Promise<{ checked: number; missing: number }> {
+    const files = Object.values(this.data.tracks).flatMap((t) => t.files)
     let missing = 0
-    for (const t of Object.values(this.data.tracks)) {
-      for (const f of t.files) {
-        checked++
-        const exists = existsSync(f.path)
-        if (exists && f.missing) {
-          f.missing = false
-          try {
-            f.size = statSync(f.path).size
-          } catch {
-            /* ignore */
-          }
-        }
-        if (!exists) {
-          f.missing = true
+    let changed = false
+    await Promise.all(
+      files.map(async (f) => {
+        const size = await stat(f.path).then((st) => st.size, () => null)
+        if (size === null) {
           missing++
+          if (!f.missing) changed = true
+          f.missing = true
+        } else if (f.missing) {
+          f.missing = false
+          f.size = size
+          changed = true
         }
-      }
-    }
-    this.changed()
-    return { checked, missing }
+      })
+    )
+    if (changed) this.changed()
+    return { checked: files.length, missing }
   }
 
   releaseStatus(releaseId: string): { downloaded: number; total: number; status: ReleaseStatus } {

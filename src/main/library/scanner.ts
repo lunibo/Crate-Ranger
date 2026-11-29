@@ -57,6 +57,6 @@ export async function scanFolder(root: string, store: LibraryStore): Promise<Sca
     }
     if (scanned % 25 === 0) await new Promise((r) => setImmediate(r))
   }
-  const { missing } = store.verify()
+  const { missing } = await store.verify()
   return { scanned, added, missing }
 }

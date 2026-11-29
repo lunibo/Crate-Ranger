@@ -119,7 +119,7 @@ describe('DownloadQueue', () => {
 })
 
 describe('LibraryStore', () => {
-  it('tracks files, release status and missing files', () => {
+  it('tracks files, release status and missing files', async () => {
     const dir = tmp()
     const store = new LibraryStore(join(dir, 'lib.json'))
     const f1 = join(dir, '01.flac')
@@ -128,7 +128,7 @@ describe('LibraryStore', () => {
     store.addFile({ trackId: 't1', releaseId: 'r1', title: 'T1', artist: 'A', releaseTitle: 'R', releaseArtist: 'A', trackNumber: 1 }, { format: 'FLAC', path: f1, size: 1, downloadedAt: 1 })
     expect(store.releaseStatus('r1')).toEqual({ downloaded: 1, total: 2, status: 'partial' })
     store.addFile({ trackId: 't2', releaseId: 'r1', title: 'T2', artist: 'A', releaseTitle: 'R', releaseArtist: 'A', trackNumber: 2 }, { format: 'FLAC', path: join(dir, 'gone.flac'), size: 1, downloadedAt: 1 })
-    expect(store.verify().missing).toBe(1)
+    expect((await store.verify()).missing).toBe(1)
     expect(store.releaseStatus('r1').status).toBe('partial')
     expect(store.existingFile('t1', 'FLAC')?.path).toBe(f1)
     expect(store.existingFile('t2')).toBeUndefined()

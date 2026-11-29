@@ -458,6 +458,8 @@ useSettings.subscribe((s, prev) => {
 // ---------- Wiedergabe über Neustarts merken ----------
 
 const SESSION_KEY = 'crate-ranger.playback.v1'
+/** Nur Track + Position – wird beim Abspielen laufend gesichert, die (große) Warteschlange nur bei Änderungen */
+const POSITION_KEY = 'crate-ranger.playback-position.v1'
 const MAX_SAVED_QUEUE = 500
 
 interface SavedSession {
@@ -497,6 +499,27 @@ function saveSession(): void {
   if (!saveTimer) saveTimer = setTimeout(writeSession, 500)
 }
 
+/** Aktuelle Abspielposition sichern (wenige Bytes, synchron – daher nicht die ganze Warteschlange) */
+function writePosition(): void {
+  if (restoring) return
+  const { current, time } = usePlayer.getState()
+  try {
+    if (!current) return localStorage.removeItem(POSITION_KEY)
+    localStorage.setItem(POSITION_KEY, JSON.stringify({ trackId: current.trackId, time: audio.currentTime || time }))
+  } catch {
+    /* s. writeSession */
+  }
+}
+
+function readPosition(trackId: string): number | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(POSITION_KEY) ?? 'null') as { trackId?: unknown; time?: unknown } | null
+    return p && p.trackId === trackId && typeof p.time === 'number' ? p.time : null
+  } catch {
+    return null
+  }
+}
+
 function readSession(): SavedSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY)
@@ -517,7 +540,8 @@ function restoreSession(): void {
   const s = readSession()
   if (!s) return
   const current = s.queue[s.order[s.pos]]
-  const time = Math.max(0, Number(s.time) || 0)
+  // Laufend gesicherte Position ist neuer als die beim letzten Ändern der Warteschlange gespeicherte
+  const time = Math.max(0, readPosition(current.trackId) ?? (Number(s.time) || 0))
   restoring = true
   usePlayer.setState({
     queue: s.queue,
@@ -541,11 +565,14 @@ onAudio('timeupdate', () => {
   const now = Date.now()
   if (now - lastTimeSave > 5000) {
     lastTimeSave = now
-    saveSession()
+    writePosition()
   }
 })
-onAudio('pause', saveSession)
-window.addEventListener('beforeunload', writeSession)
+onAudio('pause', writePosition)
+window.addEventListener('beforeunload', () => {
+  if (saveTimer) writeSession() // ausstehende Änderung an der Warteschlange
+  writePosition()
+})
 onAudio('error', () => {
   // Signierte Stream-URL abgelaufen o.ä. → einmal neu auflösen
   const { current, source } = usePlayer.getState()

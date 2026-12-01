@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { locale } from '../lib/i18n'
 import { Link } from 'react-router-dom'
 import { stripFeaturing } from '@shared/artists'
-import type { LibraryRefreshProgress, LibraryRelease, LibraryTrack } from '@shared/types'
+import type { DownloadFormat, LibraryRefreshProgress, LibraryRelease, LibraryTrack } from '@shared/types'
 import { FORMAT_LABEL } from '@shared/types'
 import { releaseCover, type TrackLite } from '../lib/api'
 import { fmtBytes } from '../lib/format'
-import { downloadRelease, releaseProgress, toast, useLibrary, useSettings } from '../lib/stores'
+import { downloadRelease, downloadTracks, releaseProgress, toast, useLibrary, useSettings } from '../lib/stores'
 import { usePlayer } from '../player/player'
 import { Cover, Empty } from '../components/Common'
 import { ArtistLinks, TrackLink } from '../components/ArtistLinks'
@@ -40,6 +40,19 @@ function perRelease(tr: LibraryTrack, releases: Record<string, LibraryRelease>):
   })
 }
 
+/** Lädt Tracks neu, deren Dateien fehlen – ins Release und Format der verschwundenen Datei. */
+async function redownloadMissing(tracks: LibraryTrack[]): Promise<void> {
+  const byFormat = new Map<DownloadFormat, TrackLite[]>()
+  for (const tr of tracks) {
+    const file = tr.files[0]
+    if (!file) continue
+    const list = byFormat.get(file.format) ?? []
+    list.push({ ...libToTrack(tr), releaseId: file.releaseId ?? tr.releaseId })
+    byFormat.set(file.format, list)
+  }
+  for (const [format, list] of byFormat) await downloadTracks(list, format)
+}
+
 /** Tab „Heruntergeladen“ in der Downloads-Ansicht. */
 export function LibraryView() {
   const { t } = useTranslation()
@@ -50,6 +63,7 @@ export function LibraryView() {
   const [busy, setBusy] = useState(false)
   const [confirmRefresh, setConfirmRefresh] = useState(false)
   const [progress, setProgress] = useState<LibraryRefreshProgress | null>(null)
+  const [showMissing, setShowMissing] = useState(false)
   useEffect(() => window.ss.library.onRefreshProgress(setProgress), [])
 
   const unknown = t('library.unknownArtist')
@@ -80,7 +94,14 @@ export function LibraryView() {
   }, [snap, filter, unknown])
 
   const all = Object.values(snap.tracks)
-  const missing = all.filter((tr) => tr.files.every((f) => f.missing)).length
+  const missingTracks = useMemo(
+    () =>
+      Object.values(snap.tracks)
+        .filter((tr) => tr.files.length > 0 && tr.files.every((f) => f.missing))
+        .sort((a, b) => `${a.artist} ${a.title}`.localeCompare(`${b.artist} ${b.title}`, locale())),
+    [snap]
+  )
+  const missing = missingTracks.length
   const size = all.reduce((n, tr) => n + tr.files.filter((f) => !f.missing).reduce((m, f) => m + f.size, 0), 0)
 
   const run = async (fn: () => Promise<{ scanned: number; added: number; missing: number }>): Promise<void> => {
@@ -135,7 +156,36 @@ export function LibraryView() {
           </div>
         </div>
       )}
-      {missing > 0 && <div className="notice warn"><IconAlert size={16} /> {t('library.missingNotice', { count: missing })}</div>}
+      {missing > 0 && (
+        <div className="notice warn missing-notice">
+          <div className="missing-head">
+            <IconAlert size={16} /> <span>{t('library.missingNotice', { count: missing })}</span>
+            <div className="row">
+              <button className="btn btn-ghost btn-sm" onClick={() => setShowMissing((v) => !v)}>
+                {showMissing ? t('library.hideMissing') : t('library.showMissing')}
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => void redownloadMissing(missingTracks)}>{t('library.redownloadAll')}</button>
+            </div>
+          </div>
+          {showMissing && (
+            <div className="missing-list">
+              {missingTracks.map((tr) => {
+                const file = tr.files[0]
+                return (
+                  <div key={tr.trackId} className="missing-item">
+                    <span className="t">
+                      <TrackLink trackId={tr.trackId} title={tr.title} />
+                      <span className="muted"> · <ArtistLinks artists={tr.artists} text={tr.artist} trackId={tr.trackId} /></span>
+                    </span>
+                    <span className="muted path" title={file?.path}>{file?.path}</span>
+                    <button className="btn btn-ghost btn-sm" onClick={() => void redownloadMissing([tr])}>{t('download.redownload')}</button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {!all.length ? (
         <Empty>{t('library.empty')}</Empty>
       ) : (

@@ -264,6 +264,17 @@ code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; backg
 .notice.confirm > span { flex: 1 1 320px; }
 .notice.confirm .row { display: flex; gap: 8px; margin-left: auto; }
 .notice.confirm .row .btn { margin-left: 0; }
+.missing-notice { flex-direction: column; align-items: stretch; gap: 10px; }
+.missing-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.missing-head > span { flex: 1 1 240px; }
+.missing-head .row { display: flex; gap: 8px; margin-left: auto; }
+.missing-notice .btn { margin-left: 0; }
+.missing-list { display: flex; flex-direction: column; gap: 4px; color: var(--text); font-size: 13px; }
+.missing-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: center; }
+.missing-item .t, .missing-item .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.missing-item .path { font-size: 12px; }
+.missing-item a { color: inherit; }
+.missing-item a:hover { text-decoration: underline; }
 .load-more { display: flex; justify-content: center; margin: 20px 0; }
 .toasts { position: fixed; right: 20px; bottom: calc(var(--player-h) + 16px); display: flex; flex-direction: column; gap: 8px; z-index: 100; }
 .toast { display: flex; align-items: center; gap: 10px; background: #1e2840; border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 10px 10px 10px 14px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); max-width: 420px; animation: slidein .2s; }

@@ -4,7 +4,7 @@ import { genreHref } from '../components/GenreLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { releaseCover, similarTo, tagDistribution, toTrack, trackRows } from '../lib/api'
+import { errorMessage, releaseCover, similarTo, tagDistribution, toTrack, trackRows } from '../lib/api'
 import { capitalize, fmtDate, fmtDuration } from '../lib/format'
 import { downloadTracks, localFile, trackStatus, useAuth, useLibrary } from '../lib/stores'
 import { usePlayer } from '../player/player'
@@ -136,8 +136,14 @@ export function TrackPage() {
       )}
 
       {loggedIn && (
-        <Section title={t('trackMenu.similar')} action={<Link to={`/similar/${id}`} className="link-more">{t('common.showAll')}</Link>}>
-          {similar.isLoading ? <Spinner /> : similar.error ? <ErrorBox error={similar.error} /> : <TrackTable tracks={similarTracks.slice(0, 10)} />}
+        <Section title={t('trackMenu.similar')} action={similar.error ? undefined : <Link to={`/similar/${id}`} className="link-more">{t('common.showAll')}</Link>}>
+          {similar.isLoading ? <Spinner /> : similar.error ? (
+            // Fehler kommt vom Server (z. B. bei einzelnen Tracks wie langen Album-Mixen) – kein App-Problem, daher nur ein Hinweis
+            <div className="similar-unavailable muted" title={errorMessage(similar.error)}>
+              <span>{t('track.similarUnavailable')}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => void similar.refetch()}>{t('common.retry')}</button>
+            </div>
+          ) : <TrackTable tracks={similarTracks.slice(0, 10)} />}
         </Section>
       )}
     </div>

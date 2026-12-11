@@ -133,7 +133,8 @@
     "performance": {
       "Instrumental": "Instrumental",
       "Vocal": "Gesang"
-    }
+    },
+    "similarUnavailable": "Ähnliche Tracks kann SoundScout für diesen Track gerade nicht liefern."
   },
   "releaseType": {
     "Single": "Single",

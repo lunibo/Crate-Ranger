@@ -675,3 +675,4 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
 .card.ctx { background: var(--bg-elev-2); }
 .submenu { min-width: 260px; max-width: 320px; }
 .menu-sub.open { background: var(--bg-hover); }
+.similar-unavailable { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; }

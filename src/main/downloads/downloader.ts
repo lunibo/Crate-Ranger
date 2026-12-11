@@ -153,7 +153,7 @@ export async function downloadTrack(deps: DownloaderDeps, job: DownloadJob, ctx:
   const partial = join(dir, `${basename(target, extname(target))}.partial.${ext}`)
   try {
     ctx.setStatus('downloading')
-    const res = await api.fetchAbsolute(url.toString(), { signal: ctx.signal })
+    const res = await api.fetchAbsolute(url.toString(), { signal: ctx.signal }, 'download')
     if (!res.ok || !res.body) throw new ApiError(t('errors.downloadFailedHttp', { status: res.status }), res.status, 'download.http')
     const total = Number(res.headers.get('content-length')) || 0
     let loaded = 0

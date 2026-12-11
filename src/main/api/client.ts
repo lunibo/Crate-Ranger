@@ -1,5 +1,6 @@
 import { net, type Session } from 'electron'
-import type { ApiParams } from '@shared/types'
+import type { ApiParams, TrafficKind } from '@shared/types'
+import { meterResponse } from '../stats/traffic'
 
 export const SITE = 'https://www.soundscout.com'
 export const API_BASE = `${SITE}/api`
@@ -35,10 +36,17 @@ export function apiUrl(path: string, params?: ApiParams): string {
 
 /** API-Client, der die Cookies der Login-Session (goldloginz + cf_clearance) mitnutzt. */
 export class SoundScoutApi {
+  /** Meldet empfangene Bytes (für die Traffic-Statistik im Field Report) */
+  onTraffic: (kind: TrafficKind, bytes: number) => void = () => {}
+
   constructor(
     private readonly ses: Session,
     private readonly userAgent: string
   ) {}
+
+  private metered(res: Response, kind: TrafficKind): Response {
+    return meterResponse(res, (n) => this.onTraffic(kind, n))
+  }
 
   private headers(extra?: Record<string, string>): Record<string, string> {
     return {
@@ -67,7 +75,7 @@ export class SoundScoutApi {
 
   async get<T>(path: string, params?: ApiParams): Promise<T> {
     const res = await this.ses.fetch(apiUrl(path, params), { headers: this.headers() })
-    return this.handle<T>(res)
+    return this.handle<T>(this.metered(res, 'api'))
   }
 
   async post<T>(path: string, body?: unknown, params?: ApiParams): Promise<T> {
@@ -76,7 +84,7 @@ export class SoundScoutApi {
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: body === undefined ? undefined : JSON.stringify(body)
     })
-    return this.handle<T>(res)
+    return this.handle<T>(this.metered(res, 'api'))
   }
 
   /** Folgt einer 302-Weiterleitung NICHT, sondern liefert deren Ziel (z.B. signierte GCS-URL beim Stream). */
@@ -120,8 +128,9 @@ export class SoundScoutApi {
     })
   }
 
-  /** Lädt eine absolute URL (z.B. signierte Download-URL) als Response. */
-  fetchAbsolute(url: string, init?: RequestInit): Promise<Response> {
-    return this.ses.fetch(url, { ...init, headers: { 'User-Agent': this.userAgent, ...(init?.headers ?? {}) } })
+  /** Lädt eine absolute URL (z.B. signierte Download-URL) als Response; `kind` ordnet den Traffic zu. */
+  async fetchAbsolute(url: string, init: RequestInit | undefined, kind: TrafficKind): Promise<Response> {
+    const res = await this.ses.fetch(url, { ...init, headers: { 'User-Agent': this.userAgent, ...(init?.headers ?? {}) } })
+    return this.metered(res, kind)
   }
 }

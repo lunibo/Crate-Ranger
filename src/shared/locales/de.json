@@ -586,6 +586,18 @@
       "local": "Lokale Dateien",
       "stream": "Stream"
     },
+    "traffic": {
+      "title": "Datenverbrauch",
+      "sub": "Tatsächlich übers Netz geladen",
+      "since": "Tatsächlich übers Netz geladen · erfasst seit {{date}}",
+      "none": "Für diesen Zeitraum gibt es noch keine Daten – der Traffic wird ab jetzt erfasst.",
+      "kind": "Wofür",
+      "amount": "Menge",
+      "stream": "Streaming",
+      "download": "Downloads",
+      "cover": "Cover & Bilder",
+      "api": "Katalog & Suche"
+    },
     "story": {
       "intro": "Lass uns zurückblicken, was du gehört hast.",
       "minutesBefore": "Du hast",

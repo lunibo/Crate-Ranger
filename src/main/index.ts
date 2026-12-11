@@ -22,11 +22,12 @@ import { LibraryStore } from './library/store'
 import { handleMediaProtocol, isInside, registerMediaScheme } from './mediaProtocol'
 import { migrateUserData } from './migrate'
 import { getSettings, updateSettings } from './settings'
-import { clearStreamCache, resolveStreamUrl } from './stream'
+import { clearStreamCache, handleStreamProtocol, resolveStreamUrl, streamSrc } from './stream'
 import { DiscordPresence } from './discord/presence'
 import { COVER_SCHEME, CoverCache, serveCover } from './cache/coverCache'
 import { DEFAULT_DISCORD_CLIENT_ID } from '@shared/discord'
 import { StatsStore } from './stats/store'
+import { TrafficMeter } from './stats/traffic'
 
 const PARTITION = 'persist:soundscout'
 const FORMATS: DownloadFormat[] = ['FLAC', 'MP3_320', 'WAV']
@@ -109,6 +110,8 @@ app.whenReady().then(() => {
   ses.setUserAgent(ua, 'de-DE,de,en-US,en')
   const api = new SoundScoutApi(ses, ua)
   const userData = app.getPath('userData')
+  const traffic = new TrafficMeter(join(userData, 'stats', 'traffic.json'), () => getSettings().statsEnabled)
+  api.onTraffic = (kind, bytes) => traffic.add(kind, bytes)
   const library = new LibraryStore(join(userData, 'library.json'))
   const metadata = new MetadataService(api)
   const quota = new QuotaTracker(join(userData, 'download-log.json'))
@@ -142,9 +145,10 @@ app.whenReady().then(() => {
     }
   })
 
-  const covers = new CoverCache(join(userData, 'Cover Cache'), (url) => api.fetchAbsolute(url))
+  const covers = new CoverCache(join(userData, 'Cover Cache'), (url) => api.fetchAbsolute(url, undefined, 'cover'))
   ses.protocol.handle(COVER_SCHEME, (req) => serveCover(covers, req.url))
 
+  handleStreamProtocol(ses.protocol, api)
   handleMediaProtocol(ses.protocol, (p) => {
     if (isInside(p, getSettings().downloadRoot)) return true
     return Object.values(library.snapshot().tracks).some((t) => t.files.some((f) => isInside(p, f.path)))
@@ -187,7 +191,12 @@ app.whenReady().then(() => {
   })
 
   // ---------- Player ----------
-  ipcMain.handle('player:resolve', (_e, trackId: unknown, force?: boolean) => resolveStreamUrl(api, assertId(trackId), !!force))
+  // Signierte URL vorab auflösen (prüft Login/Rechte, wärmt den Cache); abgespielt wird über stream:// (zählt den Traffic)
+  ipcMain.handle('player:resolve', async (_e, trackId: unknown, force?: boolean) => {
+    const id = assertId(trackId)
+    await resolveStreamUrl(api, id, !!force)
+    return streamSrc(id)
+  })
 
   // ---------- Downloads ----------
   const enqueue = (tracks: EnqueueTrack[], format: unknown, force: unknown): EnqueueResult => {
@@ -235,8 +244,11 @@ app.whenReady().then(() => {
     await ses.clearCache()
     clearStreamCache()
   })
-  ipcMain.handle('stats:get', (): StatsData => ({ plays: stats.plays(), events: stats.events(), downloads: quota.history() }))
-  ipcMain.handle('stats:clear', () => stats.clear())
+  ipcMain.handle('stats:get', (): StatsData => ({ plays: stats.plays(), events: stats.events(), downloads: quota.history(), traffic: traffic.list() }))
+  ipcMain.handle('stats:clear', () => {
+    stats.clear()
+    traffic.clear()
+  })
 
   // ---------- Discord Rich Presence ----------
   const presence = new DiscordPresence({
@@ -351,6 +363,7 @@ app.whenReady().then(() => {
     quota.flush()
     presence.stop()
     stats.flush()
+    traffic.flush()
     if (getSettings().statsEnabled) stats.event('session', undefined, Date.now() - appStart)
   })
 })

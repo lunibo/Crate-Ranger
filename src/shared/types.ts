@@ -269,10 +269,19 @@ export interface StatEvent {
   ms?: number
 }
 
+/** Wofür Daten über das Netz geladen wurden */
+export type TrafficKind = 'stream' | 'download' | 'cover' | 'api'
+export const TRAFFIC_KINDS: TrafficKind[] = ['stream', 'download', 'cover', 'api']
+
+/** Tatsächlich empfangene Bytes eines Tages (lokales Datum JJJJ-MM-TT), je Kategorie */
+export type TrafficDay = { day: string } & Record<TrafficKind, number>
+
 export interface StatsData {
   plays: PlayRecord[]
   events: StatEvent[]
   downloads: { at: number; trackId: string }[]
+  /** fehlt bei älteren Versionen */
+  traffic?: TrafficDay[]
 }
 
 // ---------- Discord Rich Presence ----------

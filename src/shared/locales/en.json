@@ -586,6 +586,18 @@
       "local": "Local files",
       "stream": "Stream"
     },
+    "traffic": {
+      "title": "Data usage",
+      "sub": "Actually transferred over the network",
+      "since": "Actually transferred over the network · tracked since {{date}}",
+      "none": "No data for this period yet – traffic is tracked from now on.",
+      "kind": "Used for",
+      "amount": "Amount",
+      "stream": "Streaming",
+      "download": "Downloads",
+      "cover": "Covers & images",
+      "api": "Catalog & search"
+    },
     "story": {
       "intro": "Let's look back at what you listened to.",
       "minutesBefore": "You listened to",

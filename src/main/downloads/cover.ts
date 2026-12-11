@@ -24,7 +24,7 @@ export function fetchOriginalCover(api: SoundScoutApi, releaseId: string): Promi
   if (!p) {
     p = (async () => {
       try {
-        const res = await api.fetchAbsolute(apiUrl(`/release/${releaseId}/cover`))
+        const res = await api.fetchAbsolute(apiUrl(`/release/${releaseId}/cover`), undefined, 'cover')
         if (!res.ok) return null
         const data = Buffer.from(await res.arrayBuffer())
         return { data, mimeType: res.headers.get('content-type') || 'image/png' }

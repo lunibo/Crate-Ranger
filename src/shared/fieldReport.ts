@@ -1,4 +1,4 @@
-import type { PlayRecord, StatsData } from './types'
+import { TRAFFIC_KINDS, type PlayRecord, type StatsData, type TrafficKind } from './types'
 
 /** Ab dieser Hördauer zählt eine Wiedergabe als „Play“ (übliche Schwelle bei Streamingdiensten). */
 export const COUNTED_PLAY_MS = 30_000
@@ -111,6 +111,8 @@ export interface FieldReport {
     appMinutes: number
     topSearch: string | null
   }
+  /** Tatsächlich empfangene Bytes im Zeitraum; `since` = erster erfasster Tag überhaupt (ältere Versionen zählten nicht) */
+  traffic: Record<TrafficKind, number> & { total: number; since: number | null }
   persona: Persona
 }
 
@@ -336,6 +338,20 @@ export function computeFieldReport(data: StatsData, period: Period, tagCategorie
     topSearch
   }
 
+  // ---------- Traffic ----------
+  const traffic: FieldReport['traffic'] = { total: 0, stream: 0, download: 0, cover: 0, api: 0, since: null }
+  for (const d of data.traffic ?? []) {
+    const [y, m, day] = d.day.split('-').map(Number)
+    const start = new Date(y, m - 1, day).getTime()
+    if (Number.isNaN(start)) continue
+    traffic.since = Math.min(traffic.since ?? start, start)
+    if (!inRange(new Date(y, m - 1, day, 12).getTime())) continue
+    for (const k of TRAFFIC_KINDS) {
+      traffic[k] += d[k] || 0
+      traffic.total += d[k] || 0
+    }
+  }
+
   const topArtists = strip(finish(artists, 10))
   const genreShares = rankShares(genres, 8)
   const peakHour = argmax(byHour)
@@ -386,6 +402,7 @@ export function computeFieldReport(data: StatsData, period: Period, tagCategorie
     tempo: { avgBpm, buckets: tempoBuckets },
     releaseYears: { buckets: yearBuckets, medianYear, freshShare: totalMs ? freshMs / totalMs : 0 },
     habits,
+    traffic,
     persona
   }
 }

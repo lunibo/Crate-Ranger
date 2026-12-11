@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { computeFieldReport, makePeriod, yearsWithData, type PeriodKind, type FieldReport } from '@shared/fieldReport'
 import { timelineData, useReportFormat, type ReportFormat } from '../lib/reportFormat'
 import { artistImage, releaseCover, tagDistribution } from '../lib/api'
-import { capitalize, fmtNumber } from '../lib/format'
+import { capitalize, fmtBytes, fmtNumber } from '../lib/format'
 import { useSettings } from '../lib/stores'
 import { ChartCard, ColumnChart, RankedBars, SegmentedBar, type Datum } from '../components/Charts'
 import { Chip, Cover, Empty, ErrorBox, Spinner } from '../components/Common'
@@ -13,9 +13,11 @@ import { CoverPlayButton } from '../components/CoverPlayButton'
 import { IconPlay } from '../components/Icons'
 import { FieldReportStory } from '../components/FieldReportStory'
 import { GenreLink } from '../components/GenreLink'
+import { TRAFFIC_KINDS, type TrafficKind } from '@shared/types'
 
 /** Farbe folgt dem Label (feste Zuordnung, validiert gegen den dunklen Kartengrund). */
 export const BRAND_COLORS: Record<string, string> = { Uncaged: '#3987e5', Instinct: '#d95926', Silk: '#199e70', other: '#5b6578' }
+const TRAFFIC_COLORS: Record<TrafficKind, string> = { stream: '#3987e5', download: '#199e70', cover: '#d95926', api: '#5b6578' }
 
 export function FieldReportPage() {
   const { t } = useTranslation()
@@ -277,7 +279,40 @@ function FieldReportBody({ w, f }: { w: FieldReport; f: ReportFormat }) {
           </div>
         </div>
       </section>
+
+      <TrafficCard w={w} f={f} />
     </>
+  )
+}
+
+function TrafficCard({ w, f }: { w: FieldReport; f: ReportFormat }) {
+  const { t } = useTranslation()
+  const tr = w.traffic
+  const partial = tr.since !== null && tr.since > w.period.from
+  return (
+    <ChartCard
+      title={t('report.traffic.title')}
+      subtitle={partial ? t('report.traffic.since', { date: f.date(tr.since!) }) : t('report.traffic.sub')}
+      table={{ head: [t('report.traffic.kind'), t('report.traffic.amount')], rows: TRAFFIC_KINDS.map((k) => [t(`report.traffic.${k}`), fmtBytes(tr[k])]) }}
+    >
+      {tr.since === null ? (
+        <p className="muted">{t('report.traffic.none')}</p>
+      ) : (
+        <>
+          <div className="discover-number">{fmtBytes(tr.total)}</div>
+          <SegmentedBar
+            format={f.percent}
+            ariaLabel={t('report.traffic.title')}
+            parts={TRAFFIC_KINDS.map((k) => ({
+              key: k,
+              name: `${t(`report.traffic.${k}`)} ${fmtBytes(tr[k])}`,
+              share: tr.total ? tr[k] / tr.total : 0,
+              color: TRAFFIC_COLORS[k]
+            }))}
+          />
+        </>
+      )}
+    </ChartCard>
   )
 }
 

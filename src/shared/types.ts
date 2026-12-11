@@ -3,6 +3,8 @@
 export interface Genre {
   ID: string
   Title: string
+  /** heißt bei /genres inzwischen LiveTrackCount; TrackCount nur noch bei älteren Antworten */
+  LiveTrackCount?: number
   TrackCount?: number
   PreferredImageFileID?: string | null
   TopReleases?: { ID: string; CoverFileID: string }[] | null

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { fileCover, genres, releaseCover, tagsByCategory } from '../lib/api'
+import type { Genre } from '@shared/types'
 import { capitalize, fmtNumber } from '../lib/format'
 import { Chip, ErrorBox, Spinner } from '../components/Common'
 import { genreHref } from '../components/GenreLink'
@@ -25,13 +26,15 @@ export function Explore() {
     queryKey: ['explore', tab],
     queryFn: async (): Promise<Tile[]> => {
       if (tab === 'genres') {
+        const count = (g: Genre): number | undefined => g.LiveTrackCount ?? g.TrackCount
         return (await genres())
-          .filter((g) => (g.TrackCount ?? 0) > 0)
-          .sort((a, b) => (b.TrackCount ?? 0) - (a.TrackCount ?? 0))
+          // leere Genres ausblenden – aber nur, wenn die API überhaupt eine Anzahl liefert
+          .filter((g) => count(g) === undefined || count(g)! > 0)
+          .sort((a, b) => (count(b) ?? 0) - (count(a) ?? 0))
           .map((g) => ({
             key: g.ID,
             title: g.Title,
-            count: g.TrackCount,
+            count: count(g),
             image: g.PreferredImageFileID ? fileCover(g.PreferredImageFileID, 300) : g.TopReleases?.[0] ? releaseCover(g.TopReleases[0].ID, 300, g.TopReleases[0].CoverFileID) : undefined,
             to: genreHref(g.ID, g.Title)
           }))

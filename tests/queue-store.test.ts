@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { classifyError, DownloadQueue, type Worker } from '../src/main/downloads/queue'
+import { classifyError, DownloadQueue, type QueueJob, type Worker } from '../src/main/downloads/queue'
 import { LibraryStore } from '../src/main/library/store'
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'ss-q-'))
@@ -118,6 +118,91 @@ describe('DownloadQueue', () => {
     expect(q.state().jobs[0].status).toBe('queued')
     q.resume()
     await waitFor(() => q.state().jobs[0].status === 'done')
+  })
+})
+
+describe('Pausieren', () => {
+  /** Worker, der wie ein Download bis zum Abbruch läuft und dabei eine Teildatei anlegt. */
+  function abortableWorker(dir: string) {
+    const calls: QueueJob[] = []
+    const worker: Worker = async (job, ctx) => {
+      calls.push(structuredClone(job))
+      const partial = join(dir, `${job.trackId}.partial.flac`)
+      ctx.setResume?.({ partial, url: 'https://storage.googleapis.com/x', expires: Date.now() + 3600_000, etag: '"e"', total: 100 })
+      ctx.setStatus('downloading')
+      writeFileSync(partial, 'abc')
+      ctx.progress(40, 100)
+      await new Promise((_r, reject) => ctx.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))))
+      return { status: 'done', path: '' }
+    }
+    return { worker, calls }
+  }
+
+  it('hält laufende Downloads sofort an und setzt sie mit gespeichertem Stand fort', async () => {
+    const dir = tmp()
+    const file = join(dir, 'q.json')
+    const { worker, calls } = abortableWorker(dir)
+    const q = new DownloadQueue({ stateFile: file, worker, concurrency: () => 2 })
+    q.enqueue([track(1), track(2), track(3)], 'FLAC')
+    await waitFor(() => q.state().jobs.filter((j) => j.status === 'downloading').length === 2)
+    q.pause('manuell', true)
+    await waitFor(() => q.state().jobs.every((j) => j.status === 'queued'))
+    const jobs = q.state().jobs
+    expect(jobs.map((j) => j.attempts)).toEqual([0, 0, 0]) // Pause zählt nicht als Versuch
+    expect(jobs[0].loaded).toBe(40) // Fortschritt bleibt sichtbar
+    expect(jobs[0].error).toBeUndefined()
+    expect('resume' in jobs[0]).toBe(false) // signierter Link geht nicht an die Oberfläche
+    expect(existsSync(join(dir, 't1.partial.flac'))).toBe(true)
+    q.flush()
+    expect(JSON.parse(readFileSync(file, 'utf8')).jobs[0].resume).toMatchObject({ partial: join(dir, 't1.partial.flac'), etag: '"e"' })
+
+    q.resume()
+    await waitFor(() => calls.length === 4)
+    expect(calls[2].resume?.partial).toBe(join(dir, 't1.partial.flac')) // Worker bekommt den Stand zum Fortsetzen
+  })
+
+  it('ohne stopRunning (z.B. Kontingent) laufen begonnene Downloads zu Ende', async () => {
+    let release!: () => void
+    const worker: Worker = async (_job, ctx) => {
+      ctx.setStatus('downloading')
+      await new Promise<void>((r) => (release = r))
+      return { status: 'done', path: '' }
+    }
+    const q = new DownloadQueue({ stateFile: join(tmp(), 'q.json'), worker, concurrency: () => 1 })
+    q.enqueue([track(1), track(2)], 'FLAC')
+    await waitFor(() => q.state().jobs[0].status === 'downloading')
+    q.pause('limit')
+    release()
+    await waitFor(() => q.state().jobs[0].status === 'done')
+    expect(q.state().jobs[1].status).toBe('queued')
+  })
+
+  it('Abbrechen eines pausierten Downloads löscht die angefangene Datei', async () => {
+    const dir = tmp()
+    const { worker } = abortableWorker(dir)
+    const q = new DownloadQueue({ stateFile: join(dir, 'q.json'), worker, concurrency: () => 1 })
+    q.enqueue([track(1)], 'FLAC')
+    await waitFor(() => q.state().jobs[0].status === 'downloading')
+    q.pause('manuell', true)
+    await waitFor(() => q.state().jobs[0].status === 'queued')
+    const partial = join(dir, 't1.partial.flac')
+    expect(existsSync(partial)).toBe(true)
+    q.cancel(q.state().jobs[0].id)
+    expect(q.state().jobs[0].status).toBe('cancelled')
+    await waitFor(() => !existsSync(partial))
+  })
+
+  it('Abbrechen eines laufenden Downloads beim Pausieren gilt als Abbruch', async () => {
+    const dir = tmp()
+    const { worker } = abortableWorker(dir)
+    const q = new DownloadQueue({ stateFile: join(dir, 'q.json'), worker, concurrency: () => 1 })
+    q.enqueue([track(1)], 'FLAC')
+    await waitFor(() => q.state().jobs[0].status === 'downloading')
+    const id = q.state().jobs[0].id
+    q.pause('manuell', true)
+    q.cancel(id)
+    await waitFor(() => !existsSync(join(dir, 't1.partial.flac')))
+    expect(q.state().jobs[0].status).toBe('cancelled')
   })
 })
 

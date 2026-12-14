@@ -201,7 +201,12 @@
     "clearFinished": "Clear finished",
     "empty": "No downloads. Start one with the download button on tracks, releases or playlists.",
     "tabQueue": "Queue",
-    "showMore": "Show {{count}} more ({{rest}} hidden)"
+    "showMore": "Show {{count}} more ({{rest}} hidden)",
+    "activityRunning": "Downloading",
+    "activityWaiting": "Downloads waiting",
+    "activityPaused": "Downloads paused",
+    "activityOpen_one": "{{count}} open",
+    "activityOpen_other": "{{count}} open"
   },
   "jobStatus": {
     "queued": "Waiting",
@@ -212,7 +217,8 @@
     "copied": "Copied",
     "skipped": "Already present",
     "error": "Error",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "paused": "Paused"
   },
   "quota": {
     "downloads": "Downloads",

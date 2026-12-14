@@ -1,10 +1,29 @@
 import { randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
 import { t } from '../i18n'
 import type { DownloadFormat, DownloadJob, EnqueueTrack, JobStatus, QueueProgress, QueueState } from '@shared/types'
 import { backgroundSaver, debounced, readJson } from '../jsonFile'
 import type { WorkerContext, WorkerResult } from './downloader'
 
-export type Worker = (job: DownloadJob, ctx: WorkerContext) => Promise<WorkerResult>
+/**
+ * Wo ein angehaltener Download weitermachen kann: signierter Link (solange gültig), angefangene Datei
+ * und Merkmale der Datei, um beim Fortsetzen sicherzugehen, dass die Bytes zusammenpassen.
+ * Bleibt im Hauptprozess (queue.json) – die Oberfläche bekommt den signierten Link nicht zu sehen.
+ */
+export interface ResumeInfo {
+  url?: string
+  /** ms seit 1970 */
+  expires?: number
+  partial: string
+  etag?: string
+  total?: number
+}
+
+export interface QueueJob extends DownloadJob {
+  resume?: ResumeInfo
+}
+
+export type Worker = (job: QueueJob, ctx: WorkerContext) => Promise<WorkerResult>
 
 /** Fehlercodes, bei denen die ganze Warteschlange angehalten wird (Abo/Kontingent). */
 export const QUOTA_CODES = new Set(['download.monthly_limit', 'download.trial_allowance_used', 'gold.download.requires_subscription'])
@@ -45,11 +64,13 @@ const ACTIVE: JobStatus[] = ['preparing', 'downloading', 'tagging']
 
 /** Download-Warteschlange mit Parallelität, Wiederholungen und Stopp bei Kontingent-Fehlern. */
 export class DownloadQueue {
-  private jobs: DownloadJob[] = []
+  private jobs: QueueJob[] = []
   private paused = false
   private pauseReason: string | undefined
   private retryAt: number | undefined
   private controllers = new Map<string, AbortController>()
+  /** Jobs, die gerade wegen „Pausieren“ abgebrochen werden – sie gehen zurück in die Warteschlange. */
+  private stopping = new Set<string>()
   private listeners = new Set<(s: QueueState) => void>()
   private progressListeners = new Set<(p: QueueProgress) => void>()
   private retryTimer: NodeJS.Timeout | null = null
@@ -61,7 +82,7 @@ export class DownloadQueue {
   constructor(private readonly opts: QueueOptions) {
     this.retryDelay = opts.retryDelayMs ?? 60_000
     this.saver = backgroundSaver(opts.stateFile, () => this.persisted(), 1000)
-    const saved = readJson<{ jobs?: DownloadJob[]; paused?: boolean }>(opts.stateFile, {})
+    const saved = readJson<{ jobs?: QueueJob[]; paused?: boolean }>(opts.stateFile, {})
     this.jobs = (saved.jobs ?? []).map((j) => (ACTIVE.includes(j.status) ? { ...j, status: 'queued', loaded: 0 } : j))
     // Nach Neustart offene Jobs nicht automatisch starten (Kontingent!) – Nutzer setzt fort.
     if (this.jobs.some((j) => j.status === 'queued')) {
@@ -71,7 +92,8 @@ export class DownloadQueue {
   }
 
   state(): QueueState {
-    return { jobs: this.jobs, paused: this.paused, pauseReason: this.pauseReason, retryAt: this.retryAt }
+    const jobs = this.jobs.map(({ resume: _resume, ...j }): DownloadJob => j)
+    return { jobs, paused: this.paused, pauseReason: this.pauseReason, retryAt: this.retryAt }
   }
 
   onChange(cb: (s: QueueState) => void): () => void {
@@ -96,7 +118,7 @@ export class DownloadQueue {
     for (const l of this.progressListeners) l(p)
   }
 
-  private persisted(): { jobs: DownloadJob[]; paused: boolean } {
+  private persisted(): { jobs: QueueJob[]; paused: boolean } {
     const keep = this.jobs.filter((j) => j.status !== 'done' && j.status !== 'copied' && j.status !== 'skipped' && j.status !== 'cancelled')
     return { jobs: keep, paused: this.paused }
   }
@@ -110,7 +132,7 @@ export class DownloadQueue {
     this.saver.flush()
   }
 
-  private update(id: string, patch: Partial<DownloadJob>): void {
+  private update(id: string, patch: Partial<QueueJob>): void {
     const j = this.jobs.find((x) => x.id === id)
     if (j) Object.assign(j, patch)
     this.changed()
@@ -132,7 +154,7 @@ export class DownloadQueue {
     let added = 0
     for (const t of tracks) {
       // Derselbe Track darf für mehrere Releases (Single + Album) in der Warteschlange stehen
-      const same = (j: DownloadJob): boolean => j.trackId === t.trackId && j.format === format && j.releaseId === t.releaseId
+      const same = (j: QueueJob): boolean => j.trackId === t.trackId && j.format === format && j.releaseId === t.releaseId
       const dup = this.jobs.find((j) => same(j) && (j.status === 'queued' || ACTIVE.includes(j.status)))
       if (dup) continue
       // Frühere, abgeschlossene/fehlerhafte Einträge desselben Tracks ersetzen
@@ -159,9 +181,21 @@ export class DownloadQueue {
     return added
   }
 
-  pause(reason?: string): void {
+  /**
+   * Hält die Warteschlange an. Mit `stopRunning` (Pausieren-Knopf) werden auch laufende Downloads sofort
+   * angehalten: die angefangene Datei bleibt liegen und wird beim Fortsetzen weitergeladen.
+   * Bei Kontingent-/Anmeldefehlern laufen begonnene Downloads dagegen zu Ende – ihr Link ist schon geholt.
+   */
+  pause(reason?: string, stopRunning = false): void {
     this.paused = true
     this.pauseReason = reason
+    if (stopRunning) {
+      for (const j of this.jobs) {
+        if (j.status !== 'preparing' && j.status !== 'downloading') continue
+        this.stopping.add(j.id)
+        this.controllers.get(j.id)?.abort()
+      }
+    }
     this.changed()
   }
 
@@ -176,8 +210,20 @@ export class DownloadQueue {
   cancel(id: string): void {
     const j = this.jobs.find((x) => x.id === id)
     if (!j) return
-    this.controllers.get(id)?.abort()
+    const running = this.controllers.get(id)
+    running?.abort()
     if (j.status === 'queued' || ACTIVE.includes(j.status)) this.update(id, { status: 'cancelled', finishedAt: Date.now() })
+    // Läuft der Job noch, räumt run() auf, sobald der Download wirklich beendet ist
+    if (!running) this.discardPartial(j)
+  }
+
+  /** Angefangene Datei eines angehaltenen Downloads löschen (abgebrochen). */
+  private discardPartial(j: QueueJob): void {
+    const partial = j.resume?.partial
+    if (!partial) return
+    j.resume = undefined
+    void rm(partial, { force: true }).catch(() => undefined)
+    this.changed()
   }
 
   retry(id?: string): void {
@@ -228,23 +274,33 @@ export class DownloadQueue {
     }, this.retryDelay)
   }
 
-  private async run(job: DownloadJob): Promise<void> {
+  private async run(job: QueueJob): Promise<void> {
     const ctrl = new AbortController()
     this.controllers.set(job.id, ctrl)
+    this.stopping.delete(job.id)
     this.update(job.id, { status: 'preparing', attempts: job.attempts + 1, error: undefined, errorCode: undefined })
     try {
       const result = await this.opts.worker(job, {
         signal: ctrl.signal,
         setStatus: (status) => this.update(job.id, { status }),
-        progress: (loaded, total) => this.updateProgress(job.id, loaded, total)
+        progress: (loaded, total) => this.updateProgress(job.id, loaded, total),
+        setResume: (resume) => this.update(job.id, { resume }),
+        pausing: () => this.stopping.has(job.id) && job.status !== 'cancelled'
       })
-      this.update(job.id, { status: result.status, path: result.path, finishedAt: Date.now() })
+      this.update(job.id, { status: result.status, path: result.path, finishedAt: Date.now(), resume: undefined })
     } catch (e) {
       const kind = classifyError(e)
       const err = e as ErrorLike
       const message = err.message ?? String(e)
-      if (kind === 'aborted' || job.status === 'cancelled') {
+      if (job.status === 'cancelled') {
+        this.update(job.id, { finishedAt: Date.now() })
+        this.discardPartial(job)
+      } else if (this.stopping.has(job.id)) {
+        // Pausiert: zurück in die Warteschlange, zählt nicht als Versuch; Fortschritt bleibt sichtbar
+        this.update(job.id, { status: 'queued', attempts: Math.max(0, job.attempts - 1), error: undefined, errorCode: undefined })
+      } else if (kind === 'aborted') {
         this.update(job.id, { status: 'cancelled', finishedAt: Date.now() })
+        this.discardPartial(job)
       } else if (kind === 'quota') {
         // Job bleibt in der Warteschlange, Queue stoppt – SoundScout-Limit wird respektiert.
         this.update(job.id, { status: 'queued', attempts: 0, loaded: 0, error: message, errorCode: err.code })
@@ -260,6 +316,7 @@ export class DownloadQueue {
       }
     } finally {
       this.controllers.delete(job.id)
+      this.stopping.delete(job.id)
       this.pump()
     }
   }

@@ -201,7 +201,12 @@
     "clearFinished": "Erledigte entfernen",
     "empty": "Keine Downloads. Starte einen Download über den Download-Button bei Tracks, Releases oder Playlists.",
     "tabQueue": "Warteschlange",
-    "showMore": "Weitere {{count}} anzeigen ({{rest}} ausgeblendet)"
+    "showMore": "Weitere {{count}} anzeigen ({{rest}} ausgeblendet)",
+    "activityRunning": "Downloads laufen",
+    "activityWaiting": "Downloads warten",
+    "activityPaused": "Downloads pausiert",
+    "activityOpen_one": "{{count}} offen",
+    "activityOpen_other": "{{count}} offen"
   },
   "jobStatus": {
     "queued": "Wartet",
@@ -212,7 +217,8 @@
     "copied": "Kopiert",
     "skipped": "Bereits vorhanden",
     "error": "Fehler",
-    "cancelled": "Abgebrochen"
+    "cancelled": "Abgebrochen",
+    "paused": "Pausiert"
   },
   "quota": {
     "downloads": "Downloads",

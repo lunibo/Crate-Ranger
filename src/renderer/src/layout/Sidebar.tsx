@@ -5,7 +5,7 @@ import { openRelease, useUpdate } from '../lib/update'
 import { openJobCount, useAuth, useDownloads } from '../lib/stores'
 import { QuotaMeter } from '../components/QuotaMeter'
 import {
-  IconChart, IconCompass, IconDownload, IconHeart, IconHome, IconList, IconMic, IconSettings, IconSparkle, IconUser
+  IconChart, IconCompass, IconDownload, IconHeart, IconHome, IconList, IconMic, IconPause, IconPlay, IconSettings, IconSparkle, IconUser
 } from '../components/Icons'
 
 const Item = ({ to, icon, label, badge }: { to: string; icon: React.ReactNode; label: string; badge?: number }) => (
@@ -15,6 +15,33 @@ const Item = ({ to, icon, label, badge }: { to: string; icon: React.ReactNode; l
     {badge ? <span className="nav-badge">{badge}</span> : null}
   </NavLink>
 )
+
+const RUNNING = new Set(['preparing', 'downloading', 'tagging'])
+
+/** Laufende Downloads auf einen Blick – mit Pausieren/Fortsetzen, ohne erst in die Warteschlange zu wechseln. */
+function DownloadActivity() {
+  const { t } = useTranslation()
+  const open = useDownloads((s) => openJobCount(s.queue))
+  const running = useDownloads((s) => s.queue.jobs.reduce((n, j) => n + (RUNNING.has(j.status) ? 1 : 0), 0))
+  const paused = useDownloads((s) => s.queue.paused)
+  if (!open) return null
+  return (
+    <div className={`dl-activity ${paused ? 'paused' : ''}`}>
+      <NavLink to="/downloads" className="dl-activity-text" title={t('nav.downloads')}>
+        <span className="dl-activity-state">{paused ? t('downloads.activityPaused') : running ? t('downloads.activityRunning') : t('downloads.activityWaiting')}</span>
+        <span className="muted">{t('downloads.activityOpen', { count: open })}</span>
+      </NavLink>
+      <button
+        className="icon-btn"
+        title={paused ? t('downloads.resume') : t('downloads.pause')}
+        aria-label={paused ? t('downloads.resume') : t('downloads.pause')}
+        onClick={() => void (paused ? window.ss.downloads.resume() : window.ss.downloads.pause())}
+      >
+        {paused ? <IconPlay size={16} /> : <IconPause size={16} />}
+      </button>
+    </div>
+  )
+}
 
 export function Sidebar() {
   const { t } = useTranslation()
@@ -54,6 +81,7 @@ export function Sidebar() {
         <Item to="/settings" icon={<IconSettings />} label={t('nav.settings')} />
       </nav>
       <div className="account">
+        <DownloadActivity />
         {auth?.loggedIn ? (
           <div className="account-card">
             <NavLink to="/settings" className="account-box" title={t('nav.accountSettings')}>

@@ -352,6 +352,8 @@ code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; backg
 .s-skipped { color: var(--text-2); }
 .s-error { color: var(--danger); }
 .s-queued, .s-cancelled { color: var(--text-3); }
+.s-paused { color: var(--warn); }
+.bar.paused .bar-fill { background: var(--text-3); }
 .job-error { color: var(--danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-actions { display: flex; align-items: center; gap: 4px; }
 .bar { height: 4px; background: #283247; border-radius: 4px; margin-top: 8px; overflow: hidden; }
@@ -397,6 +399,11 @@ code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; backg
 kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg-elev-2); }
 
 /* ---------- Kontingent ---------- */
+.dl-activity { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; margin-bottom: 8px; border-radius: 10px; background: #0f1521; font-size: 12px; }
+.dl-activity-text { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--text-2); }
+.dl-activity-text:hover { text-decoration: none; color: var(--text); }
+.dl-activity-state { font-weight: 700; color: #9db8ff; }
+.dl-activity.paused .dl-activity-state { color: var(--warn); }
 .quota-link { display: block; margin-bottom: 8px; }
 .quota-link:hover { text-decoration: none; }
 .quota.compact { padding: 10px 12px; border-radius: 10px; background: #0f1521; font-size: 12px; }

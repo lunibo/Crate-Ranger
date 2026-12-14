@@ -24,6 +24,8 @@ const JobRow = memo(function JobRow({ j: job }: { j: DownloadJob }) {
   const j = live && job.status === 'downloading' ? { ...job, ...live } : job
   const pct = j.total ? Math.round((j.loaded / j.total) * 100) : 0
   const active = j.status === 'downloading' || j.status === 'preparing' || j.status === 'tagging'
+  // Angehalten mittendrin: wartet wieder, geht beim Fortsetzen an dieser Stelle weiter
+  const paused = j.status === 'queued' && j.total > 0 && j.loaded > 0
   return (
     <div className={`job job-${j.status}`}>
       <Link to={`/release/${j.releaseId}`}><Cover src={releaseCover(j.releaseId, 96)} alt={j.title} size={44} /></Link>
@@ -35,11 +37,11 @@ const JobRow = memo(function JobRow({ j: job }: { j: DownloadJob }) {
         </div>
         <div className="job-sub">
           <span className="fmt">{FORMAT_LABEL[j.format]}</span>
-          <span className={`job-status s-${j.status}`}>{t(`jobStatus.${j.status}`)}</span>
-          {j.status === 'downloading' && j.total > 0 && <span className="muted">{fmtBytes(j.loaded)} / {fmtBytes(j.total)}</span>}
+          <span className={`job-status s-${paused ? 'paused' : j.status}`}>{paused ? t('jobStatus.paused') : t(`jobStatus.${j.status}`)}</span>
+          {(j.status === 'downloading' || paused) && j.total > 0 && <span className="muted">{fmtBytes(j.loaded)} / {fmtBytes(j.total)}</span>}
           {j.error && <span className="job-error" title={j.error}>{j.error}</span>}
         </div>
-        {active && <div className="bar"><div className="bar-fill" style={{ width: `${j.status === 'tagging' ? 100 : pct}%` }} /></div>}
+        {(active || paused) && <div className={`bar ${paused ? 'paused' : ''}`}><div className="bar-fill" style={{ width: `${j.status === 'tagging' ? 100 : pct}%` }} /></div>}
       </div>
       <div className="job-actions">
         {(j.status === 'done' || j.status === 'copied' || j.status === 'skipped') && j.path && (

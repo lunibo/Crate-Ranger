@@ -4,7 +4,7 @@ import { errorMessage, favoritesPlaylist, playlistTracks, setFavorite, type Trac
 import { queryClient } from './queryClient'
 import { applyLanguage, t } from './i18n'
 import { fmtDateTime, fmtDay } from './format'
-import { buildReleaseIndex, releaseProgress as sharedReleaseProgress } from '@shared/libraryProgress'
+import { buildReleaseIndex, incompleteReleases as sharedIncomplete, releaseProgress as sharedReleaseProgress, type IncompleteRelease } from '@shared/libraryProgress'
 
 // ---------- Toasts ----------
 export interface Toast {
@@ -195,6 +195,39 @@ export function releaseIndex(snap: LibrarySnapshot): Map<string, Set<string>> {
 export const releaseProgress = (snap: LibrarySnapshot, releaseId: string, total?: number): { done: number; total: number } =>
   sharedReleaseProgress(snap, releaseId, total, releaseIndex(snap))
 
+const incompleteCache = new WeakMap<LibrarySnapshot, IncompleteRelease[]>()
+/** Angefangene Releases (pro Snapshot einmal berechnet). */
+export function incompleteReleases(snap: LibrarySnapshot): IncompleteRelease[] {
+  let list = incompleteCache.get(snap)
+  if (!list) incompleteCache.set(snap, (list = sharedIncomplete(snap, releaseIndex(snap))))
+  return list
+}
+
+// ---------- Ausgeblendete unvollständige Releases (nur lokal, in diesem Browser-Profil) ----------
+const HIDDEN_KEY = 'incomplete.hidden'
+const readHidden = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+interface HiddenStore {
+  ids: Set<string>
+  toggle(releaseId: string): void
+}
+export const useHiddenIncomplete = create<HiddenStore>((set, get) => ({
+  ids: new Set(readHidden()),
+  toggle(releaseId) {
+    const ids = new Set(get().ids)
+    if (ids.has(releaseId)) ids.delete(releaseId)
+    else ids.add(releaseId)
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...ids]))
+    set({ ids })
+  }
+}))
+
 // ---------- Downloads ----------
 interface DownloadStore {
   queue: QueueState
@@ -223,6 +256,18 @@ export const queuedTrackIds = (q: QueueState): Set<string> => {
     queuedCache.set(q, ids)
   }
   return ids
+}
+
+const byReleaseCache = new WeakMap<QueueState, Map<string, number>>()
+/** Offene Jobs je Release (pro Warteschlangen-Stand nur einmal berechnet). */
+export const openJobsByRelease = (q: QueueState): Map<string, number> => {
+  let m = byReleaseCache.get(q)
+  if (!m) {
+    m = new Map()
+    for (const j of q.jobs) if (OPEN_JOB.has(j.status)) m.set(j.releaseId, (m.get(j.releaseId) ?? 0) + 1)
+    byReleaseCache.set(q, m)
+  }
+  return m
 }
 
 /** Anzahl offener Jobs (wartend oder laufend). */
@@ -333,6 +378,28 @@ export const downloadTracks = async (tracks: TrackLite[], format?: DownloadForma
 
 export const downloadRelease = async (releaseId: string, format?: DownloadFormat, force = false): Promise<void> =>
   added(await guard(() => window.ss.downloads.enqueueRelease(releaseId, format, force)))
+
+/**
+ * Mehrere Releases nacheinander einreihen (z.B. „Alle fehlenden laden“) – mit einer Meldung am Ende statt einer pro Release.
+ * Vorhandene Tracks überspringt der Download (zählt nicht aufs Kontingent).
+ */
+export const downloadReleases = async (
+  releases: { releaseId: string; format?: DownloadFormat }[],
+  onProgress?: (done: number) => void
+): Promise<void> =>
+  added(
+    await guard(async () => {
+      const sum: EnqueueResult = { added: 0, skippedPreRelease: 0 }
+      for (const [i, rel] of releases.entries()) {
+        const r = await window.ss.downloads.enqueueRelease(rel.releaseId, rel.format)
+        sum.added += r.added
+        sum.skippedPreRelease += r.skippedPreRelease
+        if (r.availableFrom && (!sum.availableFrom || r.availableFrom < sum.availableFrom)) sum.availableFrom = r.availableFrom
+        onProgress?.(i + 1)
+      }
+      return sum
+    })
+  )
 
 export const downloadPlaylist = async (playlistId: string, format?: DownloadFormat, force = false): Promise<void> =>
   added(await guard(() => window.ss.downloads.enqueuePlaylist(playlistId, format, force)))

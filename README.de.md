@@ -33,8 +33,12 @@ Bibliotheksverwaltung.
 - **Rechtsklick-Menüs** auf jedem Track – auch dem laufenden in der Player-Leiste – und auf Playlist-Karten:
   als Nächstes spielen, zur Warteschlange, zur Playlist, ähnliche Tracks, zum Release, Download u. a.
 - **Downloads** (FLAC, MP3 320, WAV) für Track, Release, Playlist, Favoriten oder die geladenen Tracks
-  einer Artist-/Katalogansicht, mit Warteschlange
-  (parallel, pausier- und fortsetzbar). Bei Kontingent- oder Abo-Fehlern hält die Warteschlange an.
+  einer Artist-/Katalogansicht, mit Warteschlange (parallel, mit automatischen Wiederholungen). „Pausieren“
+  (auch in der Seitenleiste) hält laufende Downloads sofort an; beim Fortsetzen geht es an derselben Stelle weiter.
+  Bei Kontingent- oder Abo-Fehlern hält die Warteschlange von selbst an.
+- **Unvollständige Releases** (Downloads → Unvollständig): alle Releases, von denen schon Tracks da sind, aber nicht
+  alle – fast vollständige zuerst, mit „Fehlende nachladen“ pro Release oder für alle auf einmal (im Format der
+  vorhandenen Dateien). Releases, die du nicht komplett haben willst, lassen sich ausblenden.
 - **Download-Kontingent** (Sidebar, Downloads-Seite, Einstellungen): „x / 3.000“ im aktuellen
   Abrechnungszeitraum mit Reset-Datum. SoundScout stellt keinen Zähler bereit; die App zählt daher ihre eigenen
   erfolgreichen Downloads (übersprungene zählen nicht). Downloads über die Website oder andere Geräte fehlen in

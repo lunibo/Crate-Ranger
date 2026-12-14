@@ -1,4 +1,4 @@
-import type { LibrarySnapshot } from './types'
+import type { DownloadFormat, LibrarySnapshot } from './types'
 
 /** Track-IDs der Bibliothek, die zu einem Release gehören – direkt gespeichert oder über ein anderes Release (z.B. Single). */
 export function releaseTrackIds(snap: LibrarySnapshot, releaseId: string): string[] {
@@ -39,4 +39,67 @@ export function releaseProgress(
   let done = 0
   for (const id of ids) if (snap.tracks[id]?.files.some((f) => !f.missing)) done++
   return { done, total: total ?? (snap.releases[releaseId]?.trackTotal || snap.links?.[releaseId]?.trackTotal || 0) }
+}
+
+/** Release, von dem Tracks vorhanden sind, aber nicht alle. */
+export interface IncompleteRelease {
+  releaseId: string
+  title: string
+  artist: string
+  year: string
+  type: string
+  catalogId: string
+  coverFileId?: string
+  /** vorhandene Tracks */
+  done: number
+  total: number
+  /** Zeitpunkt des zuletzt geladenen Tracks (ms) */
+  lastAt: number
+  /** Format der vorhandenen Dateien – fehlende Tracks im selben Format nachladen, sonst lädt alles neu */
+  format: DownloadFormat
+}
+
+/**
+ * Alle angefangenen Releases der Bibliothek: mindestens ein Track vorhanden, aber weniger als die Trackanzahl.
+ * Releases ohne bekannte Trackanzahl lassen sich nicht beurteilen und fehlen; ganz verschwundene stehen bei den fehlenden Dateien.
+ */
+export function incompleteReleases(snap: LibrarySnapshot, index = buildReleaseIndex(snap)): IncompleteRelease[] {
+  const out: IncompleteRelease[] = []
+  for (const [releaseId, ids] of index) {
+    const info = snap.releases[releaseId]
+    const total = info?.trackTotal || snap.links?.[releaseId]?.trackTotal || 0
+    if (!total) continue
+    let done = 0
+    let lastAt = 0
+    let fallback: { title: string; artist: string } | undefined
+    const formats = new Map<DownloadFormat, number>()
+    for (const id of ids) {
+      const tr = snap.tracks[id]
+      if (!tr) continue
+      if (tr.releaseId === releaseId) fallback ??= { title: tr.releaseTitle, artist: tr.releaseArtist }
+      let have = false
+      for (const f of tr.files) {
+        if (f.missing) continue
+        have = true
+        if (f.downloadedAt > lastAt) lastAt = f.downloadedAt
+        formats.set(f.format, (formats.get(f.format) ?? 0) + 1)
+      }
+      if (have) done++
+    }
+    if (!done || done >= total) continue
+    out.push({
+      releaseId,
+      title: info?.title || fallback?.title || '',
+      artist: info?.artist || fallback?.artist || '',
+      year: info?.year ?? '',
+      type: info?.type ?? '',
+      catalogId: info?.catalogId ?? '',
+      coverFileId: info?.coverFileId,
+      done,
+      total,
+      lastAt,
+      format: [...formats].sort((a, b) => b[1] - a[1])[0][0]
+    })
+  }
+  return out
 }

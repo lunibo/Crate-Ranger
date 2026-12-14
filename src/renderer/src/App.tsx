@@ -77,8 +77,9 @@ export function App() {
           <Route path="/track/:id" element={<TrackPage />} />
           <Route path="/similar/:trackId" element={<SimilarPage />} />
           <Route path="/downloads" element={<DownloadsPage tab="queue" />} />
-          <Route path="/downloads/library" element={<DownloadsPage tab="library" />} />
-          <Route path="/library" element={<Navigate to="/downloads/library" replace />} />
+          <Route path="/downloads/incomplete" element={<DownloadsPage tab="incomplete" />} />
+          <Route path="/downloads/library" element={<Navigate to="/downloads/incomplete" replace />} />
+          <Route path="/library" element={<Navigate to="/downloads/incomplete" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/field-report" element={<FieldReportPage />} />
         </Routes>

@@ -5,8 +5,8 @@ import type { DownloadJob, JobStatus } from '@shared/types'
 import { FORMAT_LABEL } from '@shared/types'
 import { releaseCover } from '../lib/api'
 import { fmtBytes, fmtTime } from '../lib/format'
-import { openJobCount, useDownloads, useLibrary } from '../lib/stores'
-import { LibraryView } from './Library'
+import { incompleteReleases, openJobCount, useDownloads, useHiddenIncomplete, useLibrary } from '../lib/stores'
+import { IncompleteView } from './Incomplete'
 import { Cover, Empty } from '../components/Common'
 import { QuotaMeter } from '../components/QuotaMeter'
 import { ArtistLinks, TrackLink } from '../components/ArtistLinks'
@@ -64,11 +64,12 @@ const ORDER: JobStatus[] = ['downloading', 'tagging', 'preparing', 'queued', 'er
 /** Lange Warteschlangen (z.B. ganze Playlists) nicht auf einmal rendern */
 const PAGE = 100
 
-/** Downloads-Ansicht mit den Tabs „Warteschlange“ und „Heruntergeladen“. */
-export function DownloadsPage({ tab }: { tab: 'queue' | 'library' }) {
+/** Downloads-Ansicht mit den Tabs „Warteschlange“ und „Unvollständig“. */
+export function DownloadsPage({ tab }: { tab: 'queue' | 'incomplete' }) {
   const { t } = useTranslation()
   const open = useDownloads((s) => openJobCount(s.queue))
-  const downloaded = useLibrary((s) => Object.keys(s.snap.tracks).length)
+  const hidden = useHiddenIncomplete((s) => s.ids)
+  const incomplete = useLibrary((s) => incompleteReleases(s.snap).filter((r) => !hidden.has(r.releaseId)).length)
   const tabClass = ({ isActive }: { isActive: boolean }): string => `tab ${isActive ? 'active' : ''}`
   return (
     <div className="page">
@@ -77,11 +78,11 @@ export function DownloadsPage({ tab }: { tab: 'queue' | 'library' }) {
         <NavLink to="/downloads" end className={tabClass}>
           {t('downloads.tabQueue')}{open ? <span className="tab-count">{open}</span> : null}
         </NavLink>
-        <NavLink to="/downloads/library" className={tabClass}>
-          {t('nav.library')}<span className="tab-count">{downloaded}</span>
+        <NavLink to="/downloads/incomplete" className={tabClass}>
+          {t('incomplete.tab')}{incomplete ? <span className="tab-count">{incomplete}</span> : null}
         </NavLink>
       </nav>
-      {tab === 'queue' ? <QueueView /> : <LibraryView />}
+      {tab === 'queue' ? <QueueView /> : <IncompleteView />}
     </div>
   )
 }

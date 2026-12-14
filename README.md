@@ -52,8 +52,9 @@
 
 ### ⬇️ Download & tag
 - Download single tracks, releases, playlists, favorites or any list as **FLAC, MP3 320 or WAV**.
-- **Download queue** with parallel downloads, pause/resume, automatic retries – it stops by itself when SoundScout
-  reports a quota or plan limit (limits are respected, never bypassed).
+- **Download queue** with parallel downloads, automatic retries and a pause button (also in the sidebar) that stops
+  running downloads right away – on resume they continue where they left off. The queue stops by itself when
+  SoundScout reports a quota or plan limit (limits are respected, never bypassed).
 - **Complete tags** in every file: title, artists, album artist, album, track x/y, release date, all genres, BPM, key,
   ISRC, UPC, catalog number, label, brand (Uncaged/Instinct/Silk), copyright, moods, themes, instruments, lyrics,
   explicit flag, Copyright Safe status, cover and SoundScout IDs. SoundScout's non-standard ID3 header is removed
@@ -71,8 +72,11 @@
   ```
 - **Update tags & folders** rewrites the tags of all downloads and moves them into the current folder layout –
   no re-download, so it doesn't touch your quota.
-- **Library** – remembers every download (✓ in all lists, x/y progress per release), detects moved or deleted files,
-  re-imports existing downloads via “Scan folder” and offers “Download missing”.
+- **Library** – remembers every download (✓ in all lists, x/y progress per release), detects moved or deleted files
+  and re-imports existing downloads via “Scan folder”.
+- **Incomplete releases** (Downloads → Incomplete) – every release you have some but not all tracks of, almost
+  complete ones first, with “Download missing” per release or for all at once (in the format you already have).
+  Releases you don't want complete can be hidden.
 - **Download quota meter** – “x / 3,000” for the current billing period with reset date and a warning when the queue
   would exceed what's left. SoundScout has no counter, so the app counts its own downloads.
 - **Pre-releases** are marked and can't be downloaded before release day; they are skipped when queueing.

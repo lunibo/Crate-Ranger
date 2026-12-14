@@ -105,3 +105,25 @@ describe('Release-Fortschritt mit Tracks aus anderen Releases', () => {
     expect(releaseProgress(snap, 'album', undefined, idx)).toEqual({ done: 3, total: 4 })
   })
 })
+
+describe('Unvollständige Releases', () => {
+  it('listet angefangene Releases mit Fortschritt und letztem Download', async () => {
+    const { lib, file } = setup()
+    const { incompleteReleases } = await import('../src/shared/libraryProgress')
+    lib.upsertRelease({ releaseId: 'album', title: 'Album', artist: 'A', year: '2025', catalogId: 'C1', type: 'Album', trackTotal: 3 })
+    lib.upsertRelease({ releaseId: 'ep', title: 'EP', artist: 'B', year: '2024', catalogId: 'C2', type: 'EP', trackTotal: 2 })
+    lib.upsertRelease({ releaseId: 'gone', title: 'Gone', artist: 'C', year: '2023', catalogId: 'C3', type: 'Single', trackTotal: 2 })
+    lib.addFile(track('t1', 'album'), { ...flac(file('1.flac')), downloadedAt: 100 })
+    lib.addFile(track('t2', 'single'), { ...flac(file('2.flac')), downloadedAt: 300 })
+    lib.linkRelease('album', ['t2'])
+    lib.addFile(track('e1', 'ep'), flac(file('e1.flac')))
+    lib.addFile(track('e2', 'ep'), flac(file('e2.flac'))) // vollständig
+    lib.addFile(track('g1', 'gone'), flac(file('g1.flac')))
+    lib.snapshot().tracks.g1.files.forEach((f) => (f.missing = true)) // nur fehlende Dateien → nicht „angefangen“
+    lib.addFile(track('x1', 'unknown-total'), flac(file('x1.flac'))) // Trackanzahl unbekannt
+
+    expect(incompleteReleases(lib.snapshot())).toEqual([
+      { releaseId: 'album', title: 'Album', artist: 'A', year: '2025', type: 'Album', catalogId: 'C1', coverFileId: undefined, done: 2, total: 3, lastAt: 300, format: 'FLAC' }
+    ])
+  })
+})

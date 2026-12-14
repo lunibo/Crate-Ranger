@@ -7,7 +7,7 @@ import type { SoundScoutApi } from '../api/client'
 import { coverForEmbedding, ensureCoverFile } from '../downloads/cover'
 import type { MetadataService } from '../downloads/metadata'
 import { buildTrackPath } from '../downloads/paths'
-import { readEmbeddedPicture, writeTags } from '../downloads/tagger'
+import { tags } from '../downloads/tags'
 import { t } from '../i18n'
 import { isInside } from '../mediaProtocol'
 import type { LibraryStore } from './store'
@@ -88,8 +88,8 @@ export async function refreshLibrary(
 
   const handle = async ({ trackId, releaseId, file }: (typeof items)[number]): Promise<void> => {
     const { meta } = await metadata.trackMeta(trackId, releaseId)
-    const embedded = readEmbeddedPicture(file.path)
-    writeTags(file.path, meta, embedded ? null : await coverForEmbedding(api, meta.releaseId))
+    const embedded = await tags.picture(file.path)
+    await tags.write(file.path, meta, embedded ? null : await coverForEmbedding(api, meta.releaseId))
     result.retagged++
 
     let path = file.path

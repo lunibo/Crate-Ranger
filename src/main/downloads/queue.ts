@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { t } from '../i18n'
-import type { DownloadFormat, DownloadJob, EnqueueTrack, JobStatus, QueueState } from '@shared/types'
-import { debounced, readJson, writeJsonAtomic } from '../jsonFile'
+import type { DownloadFormat, DownloadJob, EnqueueTrack, JobStatus, QueueProgress, QueueState } from '@shared/types'
+import { backgroundSaver, debounced, readJson } from '../jsonFile'
 import type { WorkerContext, WorkerResult } from './downloader'
 
 export type Worker = (job: DownloadJob, ctx: WorkerContext) => Promise<WorkerResult>
@@ -51,13 +51,16 @@ export class DownloadQueue {
   private retryAt: number | undefined
   private controllers = new Map<string, AbortController>()
   private listeners = new Set<(s: QueueState) => void>()
+  private progressListeners = new Set<(p: QueueProgress) => void>()
   private retryTimer: NodeJS.Timeout | null = null
-  private saver = debounced(() => this.persist(), 1000)
+  private readonly saver: ReturnType<typeof backgroundSaver>
   private notifier = debounced(() => this.emit(), 150)
+  private progressNotifier = debounced(() => this.emitProgress(), 250)
   private readonly retryDelay: number
 
   constructor(private readonly opts: QueueOptions) {
     this.retryDelay = opts.retryDelayMs ?? 60_000
+    this.saver = backgroundSaver(opts.stateFile, () => this.persisted(), 1000)
     const saved = readJson<{ jobs?: DownloadJob[]; paused?: boolean }>(opts.stateFile, {})
     this.jobs = (saved.jobs ?? []).map((j) => (ACTIVE.includes(j.status) ? { ...j, status: 'queued', loaded: 0 } : j))
     // Nach Neustart offene Jobs nicht automatisch starten (Kontingent!) – Nutzer setzt fort.
@@ -76,14 +79,26 @@ export class DownloadQueue {
     return () => this.listeners.delete(cb)
   }
 
+  /** Nur der Fortschritt laufender Downloads – häufig, aber klein (statt jedes Mal die ganze Warteschlange). */
+  onProgress(cb: (p: QueueProgress) => void): () => void {
+    this.progressListeners.add(cb)
+    return () => this.progressListeners.delete(cb)
+  }
+
   private emit(): void {
     const s = this.state()
     for (const l of this.listeners) l(s)
   }
 
-  private persist(): void {
+  private emitProgress(): void {
+    const p: QueueProgress = {}
+    for (const j of this.jobs) if (j.status === 'downloading') p[j.id] = { loaded: j.loaded, total: j.total }
+    for (const l of this.progressListeners) l(p)
+  }
+
+  private persisted(): { jobs: DownloadJob[]; paused: boolean } {
     const keep = this.jobs.filter((j) => j.status !== 'done' && j.status !== 'copied' && j.status !== 'skipped' && j.status !== 'cancelled')
-    writeJsonAtomic(this.opts.stateFile, { jobs: keep, paused: this.paused })
+    return { jobs: keep, paused: this.paused }
   }
 
   private changed(): void {
@@ -110,7 +125,7 @@ export class DownloadQueue {
     if (!j) return
     j.loaded = loaded
     j.total = total
-    this.notifier.schedule()
+    this.progressNotifier.schedule()
   }
 
   enqueue(tracks: EnqueueTrack[], format: DownloadFormat, force = false): number {

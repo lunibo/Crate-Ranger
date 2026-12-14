@@ -1,19 +1,27 @@
+import { memo, useMemo, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { DownloadJob, JobStatus } from '@shared/types'
 import { FORMAT_LABEL } from '@shared/types'
 import { releaseCover } from '../lib/api'
 import { fmtBytes, fmtTime } from '../lib/format'
-import { useDownloads, useLibrary } from '../lib/stores'
+import { openJobCount, useDownloads, useLibrary } from '../lib/stores'
 import { LibraryView } from './Library'
 import { Cover, Empty } from '../components/Common'
 import { QuotaMeter } from '../components/QuotaMeter'
 import { ArtistLinks, TrackLink } from '../components/ArtistLinks'
 import { IconAlert, IconCheck, IconFolder, IconRefresh, IconX } from '../components/Icons'
 
+/** Neu zeichnen nur, wenn sich am Job etwas Sichtbares ändert (die Warteschlange kommt bei jeder Änderung komplett neu). */
+const sameJob = (a: { j: DownloadJob }, b: { j: DownloadJob }): boolean =>
+  a.j.id === b.j.id && a.j.status === b.j.status && a.j.error === b.j.error && a.j.path === b.j.path &&
+  a.j.loaded === b.j.loaded && a.j.total === b.j.total && a.j.title === b.j.title
 
-function JobRow({ j }: { j: DownloadJob }) {
+const JobRow = memo(function JobRow({ j: job }: { j: DownloadJob }) {
   const { t } = useTranslation()
+  // Laufender Fortschritt kommt über einen eigenen Kanal – nur diese Zeile zeichnet dann neu
+  const live = useDownloads((s) => s.progress[job.id])
+  const j = live && job.status === 'downloading' ? { ...job, ...live } : job
   const pct = j.total ? Math.round((j.loaded / j.total) * 100) : 0
   const active = j.status === 'downloading' || j.status === 'preparing' || j.status === 'tagging'
   return (
@@ -47,14 +55,17 @@ function JobRow({ j }: { j: DownloadJob }) {
       </div>
     </div>
   )
-}
+}, sameJob)
 
 const ACTIVE_STATUSES: JobStatus[] = ['queued', 'preparing', 'downloading', 'tagging']
+const ORDER: JobStatus[] = ['downloading', 'tagging', 'preparing', 'queued', 'error', 'cancelled', 'done', 'copied', 'skipped']
+/** Lange Warteschlangen (z.B. ganze Playlists) nicht auf einmal rendern */
+const PAGE = 100
 
 /** Downloads-Ansicht mit den Tabs „Warteschlange“ und „Heruntergeladen“. */
 export function DownloadsPage({ tab }: { tab: 'queue' | 'library' }) {
   const { t } = useTranslation()
-  const open = useDownloads((s) => s.queue.jobs.filter((j) => ACTIVE_STATUSES.includes(j.status)).length)
+  const open = useDownloads((s) => openJobCount(s.queue))
   const downloaded = useLibrary((s) => Object.keys(s.snap.tracks).length)
   const tabClass = ({ isActive }: { isActive: boolean }): string => `tab ${isActive ? 'active' : ''}`
   return (
@@ -78,8 +89,11 @@ function QueueView() {
   const q = useDownloads((s) => s.queue)
   const counts = q.jobs.reduce<Record<string, number>>((m, j) => ({ ...m, [j.status]: (m[j.status] ?? 0) + 1 }), {})
   const open = ACTIVE_STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0)
-  const order: JobStatus[] = ['downloading', 'tagging', 'preparing', 'queued', 'error', 'cancelled', 'done', 'copied', 'skipped']
-  const jobs = [...q.jobs].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.addedAt - b.addedAt)
+  const [limit, setLimit] = useState(PAGE)
+  const jobs = useMemo(
+    () => [...q.jobs].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.addedAt - b.addedAt),
+    [q.jobs]
+  )
   return (
     <>
       <div className="tab-summary muted">{t('downloads.summary', { open, done: counts.done ?? 0, copied: counts.copied ?? 0, skipped: counts.skipped ?? 0, errors: counts.error ?? 0 })}</div>
@@ -102,7 +116,20 @@ function QueueView() {
         <button className="btn btn-secondary" onClick={() => void window.ss.downloads.retry()} disabled={!counts.error && !counts.cancelled}>{t('downloads.retryFailed')}</button>
         <button className="btn btn-ghost" onClick={() => void window.ss.downloads.clearFinished()}>{t('downloads.clearFinished')}</button>
       </div>
-      {jobs.length ? <div className="jobs">{jobs.map((j) => <JobRow key={j.id} j={j} />)}</div> : <Empty>{t('downloads.empty')}</Empty>}
+      {jobs.length ? (
+        <>
+          <div className="jobs">{jobs.slice(0, limit).map((j) => <JobRow key={j.id} j={j} />)}</div>
+          {jobs.length > limit && (
+            <div className="load-more">
+              <button className="btn btn-ghost" onClick={() => setLimit((n) => n + PAGE)}>
+                {t('downloads.showMore', { count: Math.min(PAGE, jobs.length - limit), rest: jobs.length - limit })}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <Empty>{t('downloads.empty')}</Empty>
+      )}
     </>
   )
 }

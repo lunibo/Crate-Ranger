@@ -38,12 +38,23 @@ export function fetchOriginalCover(api: SoundScoutApi, releaseId: string): Promi
   return p
 }
 
-/** Cover zum Einbetten, falls die geladene Datei keines enthält (JPEG, 1000 px). */
-export async function coverForEmbedding(api: SoundScoutApi, releaseId: string): Promise<CoverImage | null> {
-  const orig = await fetchOriginalCover(api, releaseId)
-  if (!orig) return null
-  const jpg = toJpeg(orig, 1000)
-  return jpg ? { data: jpg, mimeType: 'image/jpeg' } : null
+const embeds = new Map<string, Promise<CoverImage | null>>()
+
+/**
+ * Cover zum Einbetten, falls die geladene Datei keines enthält (JPEG, 1000 px).
+ * Pro Release nur einmal umgerechnet: das Skalieren des bis zu 15 MB großen PNGs blockiert den Hauptprozess.
+ */
+export function coverForEmbedding(api: SoundScoutApi, releaseId: string): Promise<CoverImage | null> {
+  let p = embeds.get(releaseId)
+  if (!p) {
+    p = fetchOriginalCover(api, releaseId).then((orig) => {
+      const jpg = orig && toJpeg(orig, 1000)
+      return jpg ? { data: jpg, mimeType: 'image/jpeg' } : null
+    })
+    embeds.set(releaseId, p)
+    setTimeout(() => embeds.delete(releaseId), 10 * 60_000)
+  }
+  return p
 }
 
 /** Legt cover.jpg (1400 px) im Release-Ordner an, falls noch nicht vorhanden. */

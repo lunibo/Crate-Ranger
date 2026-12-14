@@ -2,7 +2,7 @@ import { existsSync, unlinkSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { DownloadFormat, LibraryFile, LibraryRelease, LibrarySnapshot, LibraryTrack } from '@shared/types'
 import { releaseProgress } from '@shared/libraryProgress'
-import { debounced, readJson, writeJsonAtomic } from '../jsonFile'
+import { backgroundSaver, debounced, readJson } from '../jsonFile'
 
 interface LibraryFileV1 extends LibrarySnapshot {
   version: 1
@@ -14,10 +14,12 @@ export type ReleaseStatus = 'none' | 'partial' | 'complete'
 export class LibraryStore {
   private data: LibraryFileV1
   private listeners = new Set<(s: LibrarySnapshot) => void>()
-  private saver = debounced(() => this.persist(), 500)
-  private notifier = debounced(() => this.emit(), 150)
+  private readonly saver: ReturnType<typeof backgroundSaver>
+  // Jede Meldung schickt die ganze Bibliothek an die Oberfläche – bei vielen fertigen Downloads gebündelt
+  private notifier = debounced(() => this.emit(), 500)
 
   constructor(private readonly file: string) {
+    this.saver = backgroundSaver(file, () => this.data, 2000)
     const raw = readJson<Partial<LibraryFileV1>>(file, {})
     this.data = { version: 1, tracks: raw.tracks ?? {}, releases: raw.releases ?? {}, links: raw.links ?? {} }
     // Ältere Einträge: Dateien gehören zum Release des Tracks
@@ -46,10 +48,6 @@ export class LibraryStore {
   private changed(): void {
     this.saver.schedule()
     this.notifier.schedule()
-  }
-
-  private persist(): void {
-    writeJsonAtomic(this.file, this.data)
   }
 
   flush(): void {

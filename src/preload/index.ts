@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { LibraryRefreshProgress, LibrarySnapshot, PresenceStatus, UpdateState, QueueState, QuotaInfo, SsBridge } from '@shared/types'
+import type { LibraryRefreshProgress, LibrarySnapshot, PresenceStatus, UpdateState, QueueProgress, QueueState, QuotaInfo, SsBridge } from '@shared/types'
 
 const on = <T>(channel: string, cb: (payload: T) => void): (() => void) => {
   const listener = (_e: unknown, payload: T): void => cb(payload)
@@ -34,6 +34,7 @@ const bridge: SsBridge = {
     retry: (id) => ipcRenderer.invoke('downloads:retry', id),
     clearFinished: () => ipcRenderer.invoke('downloads:clearFinished'),
     onUpdate: (cb) => on<QueueState>('downloads:update', cb),
+    onProgress: (cb) => on<QueueProgress>('downloads:progress', cb),
     quota: () => ipcRenderer.invoke('downloads:quota'),
     onQuota: (cb) => on<QuotaInfo>('downloads:quota', cb)
   },

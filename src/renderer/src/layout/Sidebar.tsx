@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import logo from '../assets/icon-64.png'
 import { useTranslation } from 'react-i18next'
 import { openRelease, useUpdate } from '../lib/update'
-import { useAuth, useDownloads } from '../lib/stores'
+import { openJobCount, useAuth, useDownloads } from '../lib/stores'
 import { QuotaMeter } from '../components/QuotaMeter'
 import {
   IconChart, IconCompass, IconDownload, IconHeart, IconHome, IconList, IconMic, IconSettings, IconSparkle, IconUser
@@ -22,8 +22,7 @@ export function Sidebar() {
   const auth = useAuth((s) => s.state)
   const busy = useAuth((s) => s.busy)
   const openDialog = useAuth((s) => s.openDialog)
-  const jobs = useDownloads((s) => s.queue.jobs)
-  const active = jobs.filter((j) => ['queued', 'preparing', 'downloading', 'tagging'].includes(j.status)).length
+  const active = useDownloads((s) => openJobCount(s.queue))
   return (
     <aside className="sidebar">
       {/* Oberer Rand gehört optisch zur Titelleiste: dort lässt sich das Fenster ziehen */}

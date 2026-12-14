@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { releaseProgress } from '../src/shared/libraryProgress'
+import { buildReleaseIndex, releaseProgress } from '../src/shared/libraryProgress'
 import { LibraryStore } from '../src/main/library/store'
 
 const dirs: string[] = []
@@ -85,5 +85,23 @@ describe('Release-Fortschritt mit Tracks aus anderen Releases', () => {
     for (const f of raw.tracks.t1.files) { delete f.releaseId; delete f.trackNumber }
     writeFileSync(path, JSON.stringify(raw))
     expect(new LibraryStore(path).getTrack('t1')!.files[0]).toMatchObject({ releaseId: 'single', trackNumber: 1 })
+  })
+
+  it('liefert mit Index dasselbe wie ohne', () => {
+    const { lib, file } = setup()
+    lib.upsertRelease({ releaseId: 'album', title: 'Album', artist: 'A', year: '2025', catalogId: '', type: 'Album', trackTotal: 4 })
+    lib.addFile(track('t1', 'album'), flac(file('1.flac')))
+    lib.addFile(track('t2', 'single'), flac(file('2.flac')))
+    lib.addFile(track('t2', 'album'), flac(file('2b.flac')))
+    lib.addFile(track('t3', 'single2'), flac(file('3.flac')))
+    lib.linkRelease('album', ['t3'])
+    lib.addFile(track('t4', 'album'), flac(file('4.flac')))
+    lib.snapshot().tracks.t4.files.forEach((f) => (f.missing = true))
+    const snap = lib.snapshot()
+    const idx = buildReleaseIndex(snap)
+    for (const id of ['album', 'single', 'single2', 'nope']) {
+      expect(releaseProgress(snap, id, undefined, idx)).toEqual(releaseProgress(snap, id))
+    }
+    expect(releaseProgress(snap, 'album', undefined, idx)).toEqual({ done: 3, total: 4 })
   })
 })

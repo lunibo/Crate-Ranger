@@ -200,7 +200,8 @@
     "retryFailed": "Retry failed",
     "clearFinished": "Clear finished",
     "empty": "No downloads. Start one with the download button on tracks, releases or playlists.",
-    "tabQueue": "Queue"
+    "tabQueue": "Queue",
+    "showMore": "Show {{count}} more ({{rest}} hidden)"
   },
   "jobStatus": {
     "queued": "Waiting",

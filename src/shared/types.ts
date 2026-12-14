@@ -338,6 +338,9 @@ export interface DownloadJob {
   finishedAt?: number
 }
 
+/** Fortschritt laufender Downloads (Job-ID → Bytes), kommt getrennt von der Warteschlange */
+export type QueueProgress = Record<string, { loaded: number; total: number }>
+
 export interface QueueState {
   jobs: DownloadJob[]
   paused: boolean
@@ -488,6 +491,7 @@ export interface SsBridge {
     retry(jobId?: string): Promise<void>
     clearFinished(): Promise<void>
     onUpdate(cb: (s: QueueState) => void): () => void
+    onProgress(cb: (p: QueueProgress) => void): () => void
     quota(): Promise<QuotaInfo>
     onQuota(cb: (q: QuotaInfo) => void): () => void
   }

@@ -1,7 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { DownloadFormat, ScanResult } from '@shared/types'
-import { readSoundScoutIds } from '../downloads/tagger'
+import { tags } from '../downloads/tags'
 import type { LibraryStore } from './store'
 
 const EXT_FORMAT: Record<string, DownloadFormat> = { '.flac': 'FLAC', '.mp3': 'MP3_320', '.wav': 'WAV' }
@@ -31,7 +31,7 @@ export async function scanFolder(root: string, store: LibraryStore): Promise<Sca
     scanned++
     const format = EXT_FORMAT[extname(path).toLowerCase()]
     try {
-      const ids = readSoundScoutIds(path)
+      const ids = await tags.ids(path)
       if (!ids) continue
       const found = store.getTrack(ids.trackId)
       if (found?.files.some((f) => f.path === path && !f.missing)) continue

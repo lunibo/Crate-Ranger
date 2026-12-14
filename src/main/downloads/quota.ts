@@ -1,5 +1,5 @@
 import type { DownloadFormat, QuotaInfo } from '@shared/types'
-import { debounced, readJson, writeJsonAtomic } from '../jsonFile'
+import { backgroundSaver, readJson } from '../jsonFile'
 
 /** Laut SoundScout-FAQ: Monatspläne 3.000 Downloads pro Abrechnungszeitraum, Jahrespläne unbegrenzt, Testphase 25. */
 export const MONTHLY_LIMIT = 3000
@@ -43,13 +43,14 @@ const validDate = (s?: string): number | null => {
  */
 export class QuotaTracker {
   private data: QuotaFile
-  private saver = debounced(() => writeJsonAtomic(this.file, this.data), 500)
+  private readonly saver: ReturnType<typeof backgroundSaver>
   private listeners = new Set<() => void>()
 
   constructor(
     private readonly file: string,
     private readonly now: () => number = Date.now
   ) {
+    this.saver = backgroundSaver(file, () => this.data, 1000)
     const raw = readJson<Partial<QuotaFile>>(file, {})
     this.data = { version: 1, log: Array.isArray(raw.log) ? raw.log : [], limitReached: raw.limitReached }
   }

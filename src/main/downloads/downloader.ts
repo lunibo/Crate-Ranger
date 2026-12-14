@@ -12,7 +12,7 @@ import type { LibraryStore } from '../library/store'
 import { coverForEmbedding, ensureCoverFile } from './cover'
 import type { MetadataService } from './metadata'
 import { buildTrackPath } from './paths'
-import { readEmbeddedPicture, readSoundScoutIds, writeTags } from './tagger'
+import { tags } from './tags'
 
 export interface WorkerContext {
   signal: AbortSignal
@@ -112,8 +112,8 @@ export async function downloadTrack(deps: DownloaderDeps, job: DownloadJob, ctx:
       await copyFile(source, partial)
       const cover = await coverForEmbedding(api, meta.releaseId)
       // Ohne Release-Cover (offline o.ä.) bleibt das vorhandene Bild erhalten
-      writeTags(partial, meta, cover, !!cover)
-      if (settings.saveCoverFile) await ensureCoverFile(dir, cover ?? readEmbeddedPicture(partial), api, meta.releaseId)
+      await tags.write(partial, meta, cover, !!cover)
+      if (settings.saveCoverFile) await ensureCoverFile(dir, cover ?? (await tags.picture(partial)), api, meta.releaseId)
       if (existsSync(target)) await rm(target, { force: true })
       await rename(partial, target)
     } catch (e) {
@@ -126,7 +126,7 @@ export async function downloadTrack(deps: DownloaderDeps, job: DownloadJob, ctx:
   // Datei liegt schon am Zielort (z.B. Index gelöscht) → nur registrieren, kein Download-Kontingent verbrauchen
   if (settings.skipExisting && !job.force && existsSync(target)) {
     try {
-      const ids = readSoundScoutIds(target)
+      const ids = await tags.ids(target)
       if (ids?.trackId === job.trackId && (!ids.releaseId || ids.releaseId === meta.releaseId)) {
         await register(target)
         return { status: 'skipped', path: target }
@@ -176,9 +176,9 @@ export async function downloadTrack(deps: DownloaderDeps, job: DownloadJob, ctx:
     }
 
     ctx.setStatus('tagging')
-    const embedded = readEmbeddedPicture(partial)
+    const embedded = await tags.picture(partial)
     const forEmbed = embedded ? null : await coverForEmbedding(api, meta.releaseId)
-    writeTags(partial, meta, forEmbed)
+    await tags.write(partial, meta, forEmbed)
     if (settings.saveCoverFile) await ensureCoverFile(dir, embedded ?? forEmbed, api, meta.releaseId)
 
     if (existsSync(target)) await rm(target, { force: true })

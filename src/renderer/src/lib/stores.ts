@@ -1,9 +1,10 @@
 import { create } from 'zustand'
-import type { AuthState, DownloadFormat, EnqueueResult, LibrarySnapshot, QueueState, QuotaInfo, Settings } from '@shared/types'
+import type { AuthState, DownloadFormat, EnqueueResult, LibrarySnapshot, QueueProgress, QueueState, QuotaInfo, Settings } from '@shared/types'
 import { errorMessage, favoritesPlaylist, playlistTracks, setFavorite, type TrackLite } from './api'
 import { queryClient } from './queryClient'
 import { applyLanguage, t } from './i18n'
 import { fmtDateTime, fmtDay } from './format'
+import { buildReleaseIndex, releaseProgress as sharedReleaseProgress } from '@shared/libraryProgress'
 
 // ---------- Toasts ----------
 export interface Toast {
@@ -180,23 +181,56 @@ export function localFile(snap: LibrarySnapshot, trackId: string): string | null
   return f ? f.path : null
 }
 
-export { releaseProgress } from '@shared/libraryProgress'
+const releaseIndexCache = new WeakMap<LibrarySnapshot, Map<string, Set<string>>>()
+/**
+ * Release → Track-IDs, einmal pro Snapshot berechnet. Snapshots im Renderer werden nie verändert, nur ersetzt –
+ * so kostet `releaseProgress` (z.B. in jeder Release-Karte) keinen Durchlauf über die ganze Bibliothek.
+ */
+export function releaseIndex(snap: LibrarySnapshot): Map<string, Set<string>> {
+  let idx = releaseIndexCache.get(snap)
+  if (!idx) releaseIndexCache.set(snap, (idx = buildReleaseIndex(snap)))
+  return idx
+}
+
+export const releaseProgress = (snap: LibrarySnapshot, releaseId: string, total?: number): { done: number; total: number } =>
+  sharedReleaseProgress(snap, releaseId, total, releaseIndex(snap))
 
 // ---------- Downloads ----------
 interface DownloadStore {
   queue: QueueState
+  /** Fortschritt laufender Downloads – getrennt, damit nur deren Zeilen neu zeichnen */
+  progress: QueueProgress
   init(): Promise<void>
 }
 export const useDownloads = create<DownloadStore>((set) => ({
   queue: { jobs: [], paused: false },
+  progress: {},
   async init() {
     set({ queue: await window.ss.downloads.state() })
     window.ss.downloads.onUpdate((queue) => set({ queue }))
+    window.ss.downloads.onProgress((progress) => set({ progress }))
   }
 }))
 
-export const queuedTrackIds = (q: QueueState): Set<string> =>
-  new Set(q.jobs.filter((j) => ['queued', 'preparing', 'downloading', 'tagging'].includes(j.status)).map((j) => j.trackId))
+const OPEN_JOB = new Set(['queued', 'preparing', 'downloading', 'tagging'])
+
+const queuedCache = new WeakMap<QueueState, Set<string>>()
+/** Track-IDs offener Jobs (pro Warteschlangen-Stand nur einmal berechnet). */
+export const queuedTrackIds = (q: QueueState): Set<string> => {
+  let ids = queuedCache.get(q)
+  if (!ids) {
+    ids = new Set(q.jobs.filter((j) => OPEN_JOB.has(j.status)).map((j) => j.trackId))
+    queuedCache.set(q, ids)
+  }
+  return ids
+}
+
+/** Anzahl offener Jobs (wartend oder laufend). */
+export const openJobCount = (q: QueueState): number => {
+  let n = 0
+  for (const j of q.jobs) if (OPEN_JOB.has(j.status)) n++
+  return n
+}
 
 // ---------- Download-Kontingent ----------
 interface QuotaStore {

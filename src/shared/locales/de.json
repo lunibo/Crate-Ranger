@@ -200,7 +200,8 @@
     "retryFailed": "Fehlgeschlagene wiederholen",
     "clearFinished": "Erledigte entfernen",
     "empty": "Keine Downloads. Starte einen Download über den Download-Button bei Tracks, Releases oder Playlists.",
-    "tabQueue": "Warteschlange"
+    "tabQueue": "Warteschlange",
+    "showMore": "Weitere {{count}} anzeigen ({{rest}} ausgeblendet)"
   },
   "jobStatus": {
     "queued": "Wartet",

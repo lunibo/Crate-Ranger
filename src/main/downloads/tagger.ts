@@ -169,7 +169,18 @@ function zipArtists(names: string[], ids: string[], uris: string[]): ArtistRef[]
 }
 
 /** Liest die eingebettete SoundScout-Track-ID (für den Ordner-Scan). */
-export function readSoundScoutIds(path: string): { trackId: string; releaseId: string; title: string; artist: string; artists: ArtistRef[]; album: string; albumArtist: string; track: number } | null {
+export interface SoundScoutIds {
+  trackId: string
+  releaseId: string
+  title: string
+  artist: string
+  artists: ArtistRef[]
+  album: string
+  albumArtist: string
+  track: number
+}
+
+export function readSoundScoutIds(path: string): SoundScoutIds | null {
   const file = TagFile.createFromPath(path)
   try {
     let trackId = ''

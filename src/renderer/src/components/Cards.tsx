@@ -16,9 +16,11 @@ import { IconCheck } from './Icons'
 
 export function ReleaseCard({ r }: { r: Release }) {
   const { t } = useTranslation()
-  const snap = useLibrary((s) => s.snap)
+  // Nur die zwei Zahlen abonnieren: die Karte zeichnet nicht bei jeder Bibliotheksänderung neu
+  const done = useLibrary((s) => releaseProgress(s.snap, r.ID).done)
+  const total = useLibrary((s) => releaseProgress(s.snap, r.ID).total)
+  const prog = { done, total }
   const nav = useNavigate()
-  const prog = releaseProgress(snap, r.ID)
   const meta = [fmtYear(r.ReleaseDate), r.Type ? t(`releaseType.${r.Type}`, { defaultValue: r.Type }) : ''].filter(Boolean).join(' · ')
   return (
     <div className="card clickable" onClick={() => nav(`/release/${r.ID}`)}>

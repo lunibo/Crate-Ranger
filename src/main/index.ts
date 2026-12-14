@@ -12,6 +12,8 @@ import { buildTrackMeta } from './downloads/meta'
 import { MetadataService } from './downloads/metadata'
 import { buildTrackPath } from './downloads/paths'
 import { DownloadQueue } from './downloads/queue'
+import { startTagWorker } from './downloads/tags'
+import createTagWorker from './downloads/tagWorker?nodeWorker'
 import { splitPreReleases } from './downloads/prerelease'
 import { QuotaTracker, type PlanStatus } from './downloads/quota'
 import { assertAllowed, assertId } from './ipc'
@@ -112,6 +114,8 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData')
   const traffic = new TrafficMeter(join(userData, 'stats', 'traffic.json'), () => getSettings().statsEnabled)
   api.onTraffic = (kind, bytes) => traffic.add(kind, bytes)
+  // Tags in einem Worker-Thread schreiben – sonst hängt die App während Downloads (siehe tags.ts)
+  startTagWorker(() => createTagWorker({}))
   const library = new LibraryStore(join(userData, 'library.json'))
   const metadata = new MetadataService(api)
   const quota = new QuotaTracker(join(userData, 'download-log.json'))
@@ -158,6 +162,7 @@ app.whenReady().then(() => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
   }
   queue.onChange((s) => send('downloads:update', s))
+  queue.onProgress((p) => send('downloads:progress', p))
   library.onChange((s) => send('library:update', s))
   quota.onChange(() => void quotaInfo().then((q) => send('downloads:quota', q)))
   const refreshQuota = (): void => void quotaInfo(true).then((q) => send('downloads:quota', q))

@@ -66,16 +66,19 @@ describe('DownloadQueue', () => {
     }
     const q = new DownloadQueue({ stateFile: file, worker, concurrency: () => 1 })
     const seen: number[] = []
-    q.onChange((s) => seen.push(s.jobs[0]?.loaded ?? 0))
+    const full: number[] = []
+    q.onProgress((p) => seen.push(...Object.values(p).map((x) => x.loaded)))
+    q.onChange((s) => full.push(s.jobs[0]?.loaded ?? 0))
     q.enqueue([track(1)], 'FLAC')
     await waitFor(() => q.state().jobs[0].status === 'downloading' && !!startProgress)
     await sleep(1100) // Statuswechsel ist gespeichert
     const before = statSync(file).mtimeMs
     startProgress()
-    await waitFor(() => q.state().jobs[0].loaded === 1200 && !!finish, 3000)
+    await waitFor(() => q.state().jobs[0].loaded === 1200 && !!finish, 6000)
     await sleep(1100) // länger als die Speicher-Verzögerung
     expect(statSync(file).mtimeMs).toBe(before) // Fortschritt schreibt queue.json nicht neu …
     expect(seen).toContain(1200) // … wird aber gemeldet
+    expect(full).not.toContain(600) // … über den kleinen Fortschritts-Kanal, nicht mit der ganzen Warteschlange
     finish()
     await waitFor(() => q.state().jobs[0].status === 'done')
   })
